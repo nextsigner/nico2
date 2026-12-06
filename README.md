@@ -18,7 +18,8 @@ En Runik abrí `https://github.com/nextsigner/nico2`.
 1. En el celular, abajo aparece la dirección para apostar (ej. `192.168.1.40:8080`).
 2. Cada jugador la abre en su navegador, pone su nombre, toca **Entrar** y apuesta
    (20, 40, 60, 100 o **Todo**) a uno de los 5 caballos o autos que corren.
-3. Cuando apostaron todos los conectados, la carrera larga sola (cuenta 3, 2, 1 y disparo).
+3. Cuando apostaron todos los conectados hay una pausa de 5 segundos para corregir la apuesta
+   (si alguien la cambia, vuelve a 5); después la carrera larga sola (cuenta 3, 2, 1 y disparo).
    Si no hay nadie conectado, se larga con **▶ Largar**.
 4. Durante la carrera un cuadro abajo muestra las apuestas y en qué puesto va cada uno.
    En la de autos, arriba se ve en qué vuelta va el puntero (se anuncia cada vuelta y la
@@ -57,6 +58,18 @@ El sonido sale por el Bluetooth o los auriculares si están conectados.
 Si Runik tiene Qt Text to Speech, la cuenta, la largada, las vueltas, el ganador, quién perdió
 y quién ganó el torneo se dicen en voz alta. Texto grande, en negrita, blanco sobre fondo negro.
 Los botones funcionan con TalkBack.
+
+### Página de apuestas
+
+Muestra tu apuesta y en qué puesto va durante la carrera, las posiciones en vivo con los
+colores, un cartel grande con tu resultado, el torneo con las fichas de todos (con una barra
+hasta 500) y la cuenta de la pausa antes de largar. Los montos que no te alcanzan quedan
+apagados y el celular vibra al largar y con tu resultado. Las dos páginas salen de una sola
+plantilla: `herramientas/paginas.py`.
+
+Los avisos de voz se ponen en fila: cada uno espera a que termine el anterior. Si un jugador
+cambia su apuesta antes de que se lea, se lee solo la última. La cuenta, la largada y el
+ganador se dicen en el momento.
 
 ## Cómo está hecho
 

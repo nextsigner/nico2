@@ -76,8 +76,8 @@ Item {
     // cuando apostaron todos los conectados, larga solo (después de una pausa corta)
     readonly property bool listosTodos: estado === "eligiendo" && activosEnLinea.length > 0 && faltanApostar.length === 0
     onListosTodosChanged: {
-        if (listosTodos) { decir("Apostaron todos"); largadaAuto.restart() }
-        else largadaAuto.stop()
+        if (listosTodos) { decir("Apostaron todos. Largan en 5 segundos"); empezarPausa() }
+        else { largadaAuto.stop(); segLargada = -1 }
     }
     property var http: null
     property string urlApuestas: ""
@@ -215,6 +215,13 @@ Item {
         if (u !== urlApuestas) urlApuestas = u
     }
 
+    // todos los jugadores del torneo (los que apostaron alguna vez y los conectados), con sus fichas
+    function tablaEnVivo() {
+        let nombres = Object.keys(jugadores)
+        for (const n of enLinea) if (nombres.indexOf(n) < 0) nombres.push(n)
+        return nombres.map(n => ({ nombre: n, fichas: fichasDe(n), enLinea: enLinea.indexOf(n) >= 0 }))
+                      .sort((a, b) => b.fichas - a.fichas || a.nombre.localeCompare(b.nombre))
+    }
     function fichasDe(nombre) {
         if (jugadores[nombre] === undefined) return 100
         return jugadores[nombre]
@@ -255,7 +262,8 @@ Item {
                 apuestas: apuestas, yo: yo,
                 enLinea: enLinea, faltanApostar: faltanApostar,
                 perdieron: perdieron, campeon: campeon, tabla: tabla, meta: fichasMeta,
-                segOtra: segOtra
+                segOtra: segOtra, segLargada: segLargada,
+                jugadores: tablaEnVivo()
             } }
         }
         if (p.ruta === "/api/apostar" && p.metodo === "POST") {
@@ -276,7 +284,8 @@ Item {
             let nueva = apuestas.filter(a => a.nombre !== n)
             nueva.push({ nombre: n, caballo: c, monto: m })
             apuestas = nueva
-            decir(n + " apostó " + m + " al " + c)
+            decir(n + " apostó " + m + " al " + c, false, n)     // si cambia la apuesta, reemplaza el aviso pendiente
+            if (listosTodos && segLargada >= 0) { segLargada = pausaLargada; esperaVoz = 0 }   // corrigió: otros 5 s
             return { cuerpo: { ok: true, mensaje: "Apostaste " + m + " fichas al " + c + " " + nombreDe(c) + ".", fichas: j[n] } }
         }
         if (p.ruta.startsWith("/api/")) return { estado: 404, cuerpo: { ok: false, mensaje: "Ruta desconocida" } }
@@ -311,11 +320,46 @@ Item {
             tabla = nombresT.map(n => ({ nombre: n, fichas: fichasDe(n) })).sort((x, y) => y.fichas - x.fichas)
         }
     }
-    function decir(t) { if (voz) { try { voz.say(t) } catch (e) {} } }
+    // Voz con lista de espera: cada aviso espera a que termine el anterior, así no se cortan.
+    // urgente (cuenta, largada, ganador): borra la lista y habla ya.
+    // clave: si ya hay un aviso pendiente con la misma clave (ej. el mismo jugador), se reemplaza.
+    property var colaVoz: []
+    property double vozLibreDesde: 0
+    function decir(t, urgente, clave) {
+        if (!voz) return
+        if (urgente) {
+            colaVoz = []
+            try { voz.stop() } catch (e) {}
+            hablar(t)
+            return
+        }
+        let c = colaVoz.slice(), i = clave ? c.findIndex(x => x.clave === clave) : -1
+        if (i >= 0) c[i] = { t: t, clave: clave }; else c.push({ t: t, clave: clave || "" })
+        colaVoz = c
+        siguienteVoz()
+    }
+    function hablar(t) {
+        try { voz.say(t) } catch (e) {}
+        vozLibreDesde = Date.now() + 500       // le da tiempo a pasar a "hablando"
+    }
+    // estados de TextToSpeech: 0 listo, 1 hablando, 2 pausa, 3 error, 4 sintetizando
+    function vozOcupada() {
+        if (!voz) return false
+        if (colaVoz.length > 0 || Date.now() < vozLibreDesde) return true
+        return voz.state === 1 || voz.state === 4
+    }
+    function siguienteVoz() {
+        if (!voz || colaVoz.length === 0) return
+        if (Date.now() < vozLibreDesde || voz.state === 1 || voz.state === 4) return
+        let c = colaVoz.slice(), x = c.shift()
+        colaVoz = c
+        hablar(x.t)
+    }
+    Timer { interval: 150; repeat: true; running: r.colaVoz.length > 0; onTriggered: r.siguienteVoz() }
 
     // ---------- Flujo del juego ----------
     function reiniciar() {
-        otraTimer.stop()
+        otraTimer.stop(); largadaAuto.stop(); segLargada = -1
         if (campeon !== "") {
             // torneo nuevo: todos vuelven a empezar con 100 fichas
             jugadores = ({}); campeon = ""; tabla = []
@@ -338,14 +382,27 @@ Item {
         tCarrera = 0; kVel = 1; escalaTiempo = 1; tGanador = -1
         estado = "eligiendo"
     }
+    // Pausa antes de largar: cuando apostaron todos, 5 segundos para que alguien pueda corregir
+    // su apuesta (si alguien la cambia, vuelve a 5). Si la voz todavía está leyendo apuestas,
+    // espera a que termine (hasta 8 segundos más).
+    readonly property int pausaLargada: 5
+    property int segLargada: -1                 // segundos que faltan para largar solo (-1 = no)
+    property int esperaVoz: 0
+    function empezarPausa() { segLargada = pausaLargada; esperaVoz = 0; largadaAuto.restart() }
     Timer {
         id: largadaAuto
-        interval: 2500
-        onTriggered: if (r.listosTodos) r.largar()
+        interval: 1000; repeat: true
+        onTriggered: {
+            if (!r.listosTodos) { stop(); r.segLargada = -1; return }
+            if (r.segLargada > 0) r.segLargada--
+            if (r.segLargada > 0) return
+            if (r.vozOcupada() && r.esperaVoz < 8) { r.esperaVoz++; return }
+            stop(); r.segLargada = -1; r.largar()
+        }
     }
 
     function largar() {
-        largadaAuto.stop()
+        largadaAuto.stop(); segLargada = -1
         if (!puedeLargar) {
             decir("Falta que apueste " + faltanApostar.join(", "))
             return
@@ -357,7 +414,7 @@ Item {
         }
         cuenta = 3
         estado = "cuenta"
-        decir("3")
+        decir("3", true)
         reloj.restart()
     }
     Timer {
@@ -366,8 +423,8 @@ Item {
         repeat: true
         onTriggered: {
             r.cuenta--
-            if (r.cuenta > 0) { r.decir(String(r.cuenta)) }
-            else { stop(); r.musicaBaja = true; subirMusica.restart(); disparo.stop(); disparo.play(); r.estado = "carrera"; r.decir("¡Largaron!") }
+            if (r.cuenta > 0) { r.decir(String(r.cuenta), true) }
+            else { stop(); r.musicaBaja = true; subirMusica.restart(); disparo.stop(); disparo.play(); r.estado = "carrera"; r.decir("¡Largaron!", true) }
         }
     }
 
@@ -406,7 +463,7 @@ Item {
                 llego[i] = true
                 o = o.concat([i])
                 if (o.length === 1) tGanador = tCarrera
-                if (o.length === 1) decir("¡Ganó el número " + enCarrera[i] + ", " + nombreDe(enCarrera[i]) + "!")
+                if (o.length === 1) decir("¡Ganó el número " + enCarrera[i] + ", " + nombreDe(enCarrera[i]) + "!", true)
             }
         }
         zs = z; vs = v; fases = f
@@ -687,7 +744,7 @@ Item {
                 color: "white"; font.bold: true
                 font.pixelSize: r.estado === "cuenta" ? r.fs * 2.2 : r.fs * 1.2
                 text: {
-                    if (r.estado === "eligiendo") return r.listosTodos ? "¡Apostaron todos! Ya largan…" : "Apuestas abiertas"
+                    if (r.estado === "eligiendo") return r.listosTodos ? (r.segLargada > 0 ? "¡Apostaron todos! Largan en " + r.segLargada + "…\nSe puede cambiar la apuesta" : "¡Apostaron todos! Ya largan…") : "Apuestas abiertas"
                     if (r.estado === "cuenta") return String(r.cuenta)
                     if (r.orden.length > 0) return "¡Ganó el " + r.ganadorNum + "!"
                     return "¡Largaron!  Faltan " + Math.round(r.metrosFaltan) + " m"
