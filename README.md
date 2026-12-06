@@ -6,7 +6,7 @@ con las mismas reglas de apuestas y torneo. Al iniciar pregunta cuál jugar:
 - **🐎 Carrera de caballos** (la de [Nico](https://github.com/nextsigner/Nico)): de 10 caballos
   corren 5 en una pista recta de 1700 m. Dura 25 segundos.
 - **🏎 Carrera de autos**: de 10 autos corren 5 en un circuito con la forma del
-  **Autódromo Óscar y Juan Gálvez**, a 3 vueltas. Dura unos 47 segundos.
+  **Autódromo Óscar y Juan Gálvez**, a 2 vueltas. Dura unos 53 segundos.
 
 En las dos gana uno al azar. El botón **☰ Menú** (abajo, con las apuestas abiertas) vuelve a
 la pantalla de elegir.
@@ -48,7 +48,7 @@ Los jugadores tienen que estar en la misma red Wi-Fi que el celular.
 
 ### Autos
 
-1 Rojo, 2 Azul, 3 Verde, 4 Amarillo, 5 Negro, 6 Blanco, 7 Naranja, 8 Violeta, 9 Celeste, 10 Gris.
+1 Rojo, 2 Azul, 3 Verde, 4 Amarillo, 5 Rosa, 6 Blanco, 7 Naranja, 8 Violeta, 9 Celeste, 10 Gris.
 Cada uno lleva su número en las puertas y en el techo.
 
 Las dos tienen gradas con público y música de fondo (botón **♪ Música**, 4 temas originales,

@@ -93,7 +93,7 @@ Window {
                 Accessible.name: text
             }
             Opcion { texto: "🐎  Carrera de caballos"; detalle: "Pista recta de 1700 m"; onClick: w.elegir("caballos") }
-            Opcion { texto: "🏎  Carrera de autos"; detalle: "Circuito tipo Gálvez, 3 vueltas"; onClick: w.elegir("autos") }
+            Opcion { texto: "🏎  Carrera de autos"; detalle: "Circuito tipo Gálvez, 2 vueltas"; onClick: w.elegir("autos") }
             Opcion { texto: "Salir"; onClick: Qt.quit() }
         }
     }
