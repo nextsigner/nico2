@@ -4,7 +4,9 @@ import numpy as np, struct
 
 
 def _pad(b):
-    b.extend(b'\0' * (-len(b) % 4))
+    # igual que el script que hizo los caballos de Nico: siempre agrega de 1 a 4 bytes
+    # (si ya está alineado agrega 4); Qt lo lee así
+    b.extend(b'\0' * (4 - len(b) % 4))
 
 
 def guardar(ruta, pos, nor, uv, F):
