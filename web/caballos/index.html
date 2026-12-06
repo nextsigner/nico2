@@ -35,6 +35,7 @@
   .barra > div { height: 100%; background: #ffd040; }
   .nombreFichas { flex: 1; }
   .gris { color: #aaa; }
+  .cuota { color: #ffd040; font-size: 20px; }
   .bien { color: #80ff80; } .mal { color: #ffb080; }
 </style>
 </head>
@@ -77,9 +78,11 @@
   </div>
   <h2>Apuestas de esta carrera</h2>
   <ul id="apuestas"></ul>
+  <h2>Últimos ganadores</h2>
+  <ul id="historial"></ul>
   <h2 id="tituloTabla">Torneo</h2>
   <ul id="tabla"></ul>
-  <p style="font-size:20px" class="gris">Si tu caballo gana, cobrás 5 veces lo que apostaste; si sale 2º, te devuelven lo apostado. Con 0 fichas quedás afuera; el primero que llega a 500 gana el torneo. Mientras no largue la carrera podés cambiar tu apuesta.</p>
+  <p style="font-size:20px" class="gris">Si tu caballo gana, cobrás lo que apostaste multiplicado por su cuota (al que tiene menos apuestas, más paga; quedan fijas al largar); si sale 2º, te devuelven lo apostado. Con 0 fichas quedás afuera; el primero que llega a 500 gana el torneo. Mientras no largue la carrera podés cambiar tu apuesta.</p>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -137,10 +140,10 @@ function botonesOpciones(lista, abiertas) {
   $("opciones").innerHTML = "";
   for (const c of lista) {
     const b = document.createElement("button");
-    b.innerHTML = `<span class="punto" style="background:${c.color}"></span>${c.numero} ${c.nombre}`;
+    b.innerHTML = `<span class="punto" style="background:${c.color}"></span><span>${c.numero} ${c.nombre}<br><span class="cuota">paga ×${c.cuota}</span>${c.victorias ? ` <span class="gris">· ganó ${c.victorias}</span>` : ""}</span>`;
     b.className = c.numero === elegido ? "marcado" : "";
     b.setAttribute("aria-pressed", c.numero === elegido);
-    b.setAttribute("aria-label", `${c.numero} ${c.nombre}`);
+    b.setAttribute("aria-label", `${c.numero} ${c.nombre}, paga ${c.cuota} veces` + (c.victorias ? `, ganó ${c.victorias}` : ""));
     b.disabled = !abiertas;
     b.onclick = () => { elegido = c.numero; botonesOpciones(lista, abiertas); };
     $("opciones").appendChild(b);
@@ -229,7 +232,8 @@ function pintar(d) {
   const ma = $("miApuesta");
   if (yo.apuesta && d.estado !== "fin") {
     const puesto = (d.posiciones || []).indexOf(mia) + 1;
-    let txt = `Apostaste ${yo.apuesta.monto} al ${mia} ${dato(d, mia).nombre}`;
+    const cu = dato(d, mia).cuota || 5;
+    let txt = `Apostaste ${yo.apuesta.monto} al ${mia} ${dato(d, mia).nombre}<br><span class="cuota">si gana cobrás ${Math.round(yo.apuesta.monto * cu)} (×${cu})</span>`;
     if ((d.estado === "carrera") && puesto > 0) txt += `<br>Tu caballo va <span style="font-size:36px">${puesto}º</span>`;
     ma.innerHTML = punto(d, mia) + `<div>${txt}</div>`;
     ma.style.display = "flex";
@@ -279,6 +283,10 @@ function pintar(d) {
     + ` — ${x.fichas}<div class="barra"><div style="width:${Math.min(100, x.fichas / d.meta * 100)}%"></div></div></div></li>`).join("")
     : '<li class="gris">Todavía no hay jugadores</li>';
   $("tituloTabla").textContent = `Torneo (meta: ${d.meta} fichas)`;
+  const hi = d.historial || [];
+  $("historial").innerHTML = hi.length ? hi.map((h, i) =>
+    `<li><span class="punto" style="background:${h.color}"></span>${h.numero} ${esc(h.nombre)} <span class="gris">(pagó ×${h.cuota})</span>${i === 0 ? ' <span class="cuota">← última</span>' : ''}</li>`).join("")
+    : '<li class="gris">Todavía no hubo carreras</li>';
 }
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 

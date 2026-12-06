@@ -57,9 +57,11 @@ Item {
         let a = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
         for (let i = a.length - 1; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); let t = a[i]; a[i] = a[j]; a[j] = t }
         enCarrera = a.slice(0, 5)
+        cielo = Math.floor(Math.random() * 4)       // día, atardecer, noche o nublado, al azar
     }
 
     property string estado: "eligiendo"         // eligiendo, cuenta, carrera, fin
+    property int cielo: 0                       // 0 día, 1 atardecer, 2 noche, 3 nublado (Cielo.qml)
     property int cuenta: 3
     property var ss: [0, 0, 0, 0, 0]            // avance de la trompa de cada auto (0 = línea de largada)
     property var vs: [0, 0, 0, 0, 0]
@@ -74,6 +76,20 @@ Item {
     property var apuestas: []                   // {nombre, auto, monto}
     property var resultados: ({})               // nombre -> {gano, cambio}
     readonly property var montosValidos: [20, 40, 60, 100]   // o "todo" (todas las fichas)
+    // Cuotas: cuánto paga cada uno según cuánto le apostaron (como en el hipódromo: al que tiene
+    // menos apuestas, más paga). Sin apuestas, todos pagan 5. Entre 1,5 y 10. Quedan fijas al largar.
+    property var cuotasCarrera: ({})
+    function cuotas() {
+        let total = 0, por = {}
+        for (const a of apuestas) { total += a.monto; por[a.auto] = (por[a.auto] || 0) + a.monto }
+        let c = {}
+        for (const k of enCarrera) c[k] = Math.round(Math.max(1.5, Math.min(10, (total + 100) / ((por[k] || 0) + 20))) * 10) / 10
+        return c
+    }
+    function cuotaDe(k) { let c = estado === "eligiendo" ? cuotas() : cuotasCarrera; return c[k] || 5 }
+    // Historial de esta sesión: los últimos ganadores (el más nuevo primero)
+    property var historial: []
+    function victorias(k) { let n = 0; for (const h of historial) if (h.numero === k) n++; return n }
     readonly property int fichasMeta: 500
     property string campeon: ""                 // quien llegó a 500 fichas (fin del torneo)
     property var perdieron: []                  // quienes quedaron en 0 en la última carrera
@@ -110,6 +126,11 @@ Item {
     readonly property real segMeta: 1            // segundos reales antes de la llegada en que la cámara va a la meta
     property real camK: 0                        // 0 = sigue al grupo, 1 = en la meta
     property real camFoco: 0                     // 0 = como estaba, 1 = enfocando al ganador (al terminar)
+    // cámara a bordo (sobre el que va primero, por unos segundos)
+    property bool bordo: false
+    property real bordoT: 0
+    property int bordoCarril: 0
+    property real camBordo: 0
     property real camX: 0
     property real camY: 0
     property real camZ: 0
@@ -133,6 +154,8 @@ Item {
     property var carrilObj: [0, 1, 2, 3, 4]
     property var latVel: [0, 0, 0, 0, 0]            // velocidad lateral (para inclinar el auto al cambiar)
     property var proxCambio: [3, 3, 3, 3, 3]        // segundos hasta pensar un cambio "por gusto"
+    property var frenadas: [0, 0, 0, 0, 0]          // 0..1: cuánto frena cada auto (humo de las gomas)
+    property var chispas: [0, 0, 0, 0, 0]           // 1 si pasa por el piano en una curva (chispas)
     function carrilesReiniciar() {
         desvios = [-100, -50, 0, 50, 100]; carrilObj = [0, 1, 2, 3, 4]; latVel = [0, 0, 0, 0, 0]
         proxCambio = [0, 0, 0, 0, 0].map(() => 2 + 4 * Math.random())
@@ -225,6 +248,11 @@ Item {
         // se apunta un poco por delante del auto para que quede a la izquierda (el cuadro está a la derecha)
         return vistaHacia(px, 18 + 0.45 * d, pz, q.x + q.tx * 85, 12, q.z + q.tz * 85)
     }
+    // a bordo: arriba del techo del auto, mirando hacia adelante por la pista
+    function vistaBordo(i) {
+        let q = posAuto(i, ss[i]), p = punto(ss[i] + 260)
+        return vistaHacia(q.x - q.tx * 12, 46, q.z - q.tz * 12, p.x + p.tz * desvios[i], 18, p.z - p.tx * desvios[i])
+    }
     function mezclar(a, b, k) {
         let dy = ((b.yaw - a.yaw) % 360 + 540) % 360 - 180      // por el lado más corto
         return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k,
@@ -233,7 +261,9 @@ Item {
     // antes de largar, si cambia el tamaño (se gira el celular), la cámara se acomoda
     onCamMinChanged: if (estado === "eligiendo" || estado === "cuenta") { camDist = camMin; aplicarCamara() }
     function aplicarCamara() {
-        let v = mezclar(vistaSeguir(camS, camDist), vistaMeta(), camK)
+        let v = vistaSeguir(camS, camDist)
+        if (camBordo > 0.001) v = mezclar(v, vistaBordo(bordoCarril), camBordo)
+        v = mezclar(v, vistaMeta(), camK)
         if (camFoco > 0 && orden.length > 0) v = mezclar(v, vistaFoco(orden[0]), camFoco)
         camX = v.x; camY = v.y; camZ = v.z; camYaw = v.yaw; camPitch = v.pitch
     }
@@ -403,7 +433,8 @@ Item {
                 vuelta: vueltaPuntero, vueltas: vueltas,
                 posiciones: posiciones, orden: orden.map(i => enCarrera[i]),
                 ganador: ganadorNum,
-                autos: enCarrera.map(k => ({ numero: k, nombre: nombreDe(k), color: colores[k - 1] })),
+                autos: enCarrera.map(k => ({ numero: k, nombre: nombreDe(k), color: colores[k - 1], cuota: cuotaDe(k), victorias: victorias(k) })),
+                historial: historial.slice(0, 10),
                 apuestas: apuestas, yo: yo,
                 enLinea: enLinea, faltanApostar: faltanApostar,
                 perdieron: perdieron, campeon: campeon, tabla: tabla, meta: fichasMeta,
@@ -443,13 +474,15 @@ Item {
         for (const a of apuestas) {
             let gano = a.auto === ganadorNum
             let segundo = !gano && a.auto === segundoNum
-            // gana: cobra 5 veces lo apostado; 2º: se le devuelve lo apostado; si no, lo pierde
-            let cambio = gano ? a.monto * 4 : (segundo ? 0 : -a.monto)
+            // gana: cobra lo apostado por la cuota; 2º: se le devuelve lo apostado; si no, lo pierde
+            let cambio = gano ? Math.round(a.monto * (cuotasCarrera[a.auto] || 5)) - a.monto : (segundo ? 0 : -a.monto)
             j[a.nombre] = Math.max(0, fichasDe(a.nombre) + cambio)
             res[a.nombre] = { gano: gano, segundo: segundo, cambio: cambio }
         }
         jugadores = j
         resultados = res
+        let hist = [{ numero: ganadorNum, nombre: nombreDe(ganadorNum), color: colores[ganadorNum - 1], cuota: cuotasCarrera[ganadorNum] || 5 }].concat(historial)
+        historial = hist.slice(0, 20)
         // quienes quedaron en 0 fichas: PERDIÓ (ya no hace falta su apuesta para largar)
         perdieron = apuestas.filter(a => j[a.nombre] <= 0).map(a => a.nombre)
         // el que llegó a 500 (si llegan varios, el que más tiene): GANÓ el torneo
@@ -525,7 +558,7 @@ Item {
         llego = [false, false, false, false, false]
         ranking = ""
         metrosFaltan = largo * metrosPorUnidad
-        camS = 0; camDist = camMin
+        camS = 0; camDist = camMin; bordo = false; bordoT = 0; camBordo = 0
         camaraMeta = false; camK = 0; camFoco = 0
         tCarrera = 0; kVel = 1; escalaTiempo = 1; tGanador = -1
         aplicarCamara()
@@ -562,8 +595,10 @@ Item {
             remate[i] = 0.96 + 0.08 * Math.random()
         }
         relatoReiniciar()
+        cuotasCarrera = cuotas()
         carrilesReiniciar()
         luces = 0
+        frenadas = [0, 0, 0, 0, 0]; chispas = [0, 0, 0, 0, 0]
         cuenta = 3
         estado = "cuenta"
         decir("3", true)
@@ -690,6 +725,15 @@ Item {
             if ((obj - antesD) * (obj - d[i]) <= 0 || (Math.abs(obj - d[i]) < 0.5 && Math.abs(lv[i]) < 3)) { d[i] = obj; lv[i] = 0 }
         }
         desvios = d; carrilObj = c; latVel = lv; proxCambio = pc
+        // humo al frenar fuerte (cuando la velocidad que permite la pista baja mucho adelante)
+        // y chispas al ir por el carril de afuera o de adentro en una curva (pisa el piano)
+        let fr = [], ch = []
+        for (let i = 0; i < 5; i++) {
+            let baja = factorVel(s[i]) - factorVel(s[i] + 140)
+            fr.push(orden.length < 5 ? Math.max(0, Math.min(1, (baja - 0.2) * 5)) * Math.min(1, v[i] / velBase) : 0)
+            ch.push(Math.abs(d[i]) >= 95 && Math.abs(curva(s[i])) > 1 / 280 && v[i] > velBase * 0.4 ? 1 : 0)
+        }
+        frenadas = fr; chispas = ch
         for (let i = 0; i < 5; i++) {
             // las ruedas giran según lo que recorre el auto
             g[i] = (g[i] + (s[i] - s0[i]) / radioRueda * 180 / Math.PI) % 360
@@ -749,6 +793,12 @@ Item {
         }
         // pasa despacio (más o menos en un segundo)
         camK += ((camaraMeta ? 1 : 0) - camK) * Math.min(1, dtReal * 2.6)
+        // cámara a bordo: cada tanto (unos 4,5 s cada 11 s) se pone sobre el que va primero
+        bordoT += dtReal
+        if (!bordo && bordoT > 11 && !camaraMeta && tCarrera > 4 && orden.length === 0) {
+            bordo = true; bordoT = 0; bordoCarril = idx[0]
+        } else if (bordo && (bordoT > 4.5 || camaraMeta || orden.length > 0)) { bordo = false; bordoT = 0 }
+        camBordo += ((bordo ? 1 : 0) - camBordo) * Math.min(1, dtReal * 2.2)
         aplicarCamara()
 
         // fin: todos llegaron y frenaron bastante
@@ -845,8 +895,19 @@ Item {
             clipFar: 9000
         }
 
-        DirectionalLight { eulerRotation.x: -45; eulerRotation.y: -60; brightness: 1.1 }
-        DirectionalLight { eulerRotation.x: -25; eulerRotation.y: 120; brightness: 0.45 }
+        // cielo al azar en cada carrera, centrado en la cámara; las luces cambian con él
+        Cielo { id: cieloEsc; tipo: r.cielo; radio: 8400; position: camara.position }
+        // sol (o luna) con sombras
+        DirectionalLight {
+            eulerRotation.x: cieloEsc.solAltura; eulerRotation.y: cieloEsc.solGiro
+            color: cieloEsc.solColor; brightness: cieloEsc.solBrillo
+            castsShadow: true
+            shadowFactor: cieloEsc.sombra
+            shadowMapQuality: Light.ShadowMapQualityHigh
+            shadowMapFar: 3600
+            csmNumSplits: 2
+        }
+        DirectionalLight { eulerRotation.x: -25; eulerRotation.y: 120; color: cieloEsc.rellenoColor; brightness: cieloEsc.rellenoBrillo }
         DirectionalLight { eulerRotation.x: 60; brightness: 0.15 }
 
         // pasto (textura repetida en espejo, así no se notan las uniones; una baldosa = 80 unidades)
@@ -915,6 +976,22 @@ Item {
                 cullMode: Material.NoCulling
             }
         }
+        // grilla de largada: un recuadro blanco detrás de cada auto
+        Repeater3D {
+            model: 5
+            delegate: Node {
+                required property int index
+                readonly property var p: r.punto(-60)
+                x: p.x + p.tz * r.desvioCarril(index); z: p.z - p.tx * r.desvioCarril(index); y: 0.4
+                eulerRotation.y: Math.atan2(p.tx, p.tz) * 180 / Math.PI
+                Model { source: "#Rectangle"; eulerRotation.x: -90; z: -62; scale: Qt.vector3d(0.56, 0.03, 1)
+                        materials: PrincipledMaterial { baseColor: "white"; roughness: 1 } }
+                Model { source: "#Rectangle"; eulerRotation.x: -90; x: -27; z: -46; scale: Qt.vector3d(0.025, 0.34, 1)
+                        materials: PrincipledMaterial { baseColor: "white"; roughness: 1 } }
+                Model { source: "#Rectangle"; eulerRotation.x: -90; x: 27; z: -46; scale: Qt.vector3d(0.025, 0.34, 1)
+                        materials: PrincipledMaterial { baseColor: "white"; roughness: 1 } }
+            }
+        }
         // arco de llegada (x = hacia la izquierda de la pista)
         Node {
             readonly property var p: r.punto(0)
@@ -978,6 +1055,11 @@ Item {
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.9; cullMode: Material.NoCulling } }
         }
 
+        // humo de las gomas y chispas (si el módulo de partículas no está, no se carga y no pasa nada)
+        Loader3D {
+            source: Qt.resolvedUrl("HumoAutos.qml")
+            onLoaded: item.carrera = r
+        }
         // los 5 autos de esta carrera
         Repeater3D {
             model: 5
@@ -1015,7 +1097,7 @@ Item {
                 color: "white"; font.bold: true
                 font.pixelSize: r.estado === "cuenta" ? r.fs * 2.2 : r.fs * 1.2
                 text: {
-                    if (r.estado === "eligiendo") return r.listosTodos ? (r.segLargada > 0 ? "¡Apostaron todos! Largan en " + r.segLargada + "…\nSe puede cambiar la apuesta" : "¡Apostaron todos! Ya largan…") : "Apuestas abiertas"
+                    if (r.estado === "eligiendo") return r.listosTodos ? (r.segLargada > 0 ? "¡Apostaron todos! Largan en " + r.segLargada + "…\nSe puede cambiar la apuesta" : "¡Apostaron todos! Ya largan…") : "Apuestas abiertas" + (r.historial.length ? "\nÚltimos: " + r.historial.slice(0, 5).map(h => h.numero).join(" · ") : "")
                     if (r.estado === "cuenta") return String(r.cuenta)
                     if (r.orden.length > 0) return "¡Ganó el " + r.ganadorNum + "!"
                     return r.vueltaPuntero === r.vueltas ? "¡Última vuelta!" : "Vuelta " + r.vueltaPuntero + " de " + r.vueltas

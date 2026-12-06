@@ -46,9 +46,11 @@ Item {
         let a = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
         for (let i = a.length - 1; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); let t = a[i]; a[i] = a[j]; a[j] = t }
         enCarrera = a.slice(0, 5)
+        cielo = Math.floor(Math.random() * 4)       // día, atardecer, noche o nublado, al azar
     }
 
     property string estado: "eligiendo"         // eligiendo, cuenta, carrera, fin
+    property int cielo: 0                       // 0 día, 1 atardecer, 2 noche, 3 nublado (Cielo.qml)
     property int cuenta: 3
     property var zs: [-50, -50, -50, -50, -50]  // posición del centro de cada caballo (la nariz está en z + 50)
     property var vs: [0, 0, 0, 0, 0]
@@ -62,6 +64,20 @@ Item {
     property var apuestas: []                   // {nombre, caballo, monto}
     property var resultados: ({})               // nombre -> {gano, cambio}
     readonly property var montosValidos: [20, 40, 60, 100]   // o "todo" (todas las fichas)
+    // Cuotas: cuánto paga cada uno según cuánto le apostaron (como en el hipódromo: al que tiene
+    // menos apuestas, más paga). Sin apuestas, todos pagan 5. Entre 1,5 y 10. Quedan fijas al largar.
+    property var cuotasCarrera: ({})
+    function cuotas() {
+        let total = 0, por = {}
+        for (const a of apuestas) { total += a.monto; por[a.caballo] = (por[a.caballo] || 0) + a.monto }
+        let c = {}
+        for (const k of enCarrera) c[k] = Math.round(Math.max(1.5, Math.min(10, (total + 100) / ((por[k] || 0) + 20))) * 10) / 10
+        return c
+    }
+    function cuotaDe(k) { let c = estado === "eligiendo" ? cuotas() : cuotasCarrera; return c[k] || 5 }
+    // Historial de esta sesión: los últimos ganadores (el más nuevo primero)
+    property var historial: []
+    function victorias(k) { let n = 0; for (const h of historial) if (h.numero === k) n++; return n }
     readonly property int fichasMeta: 500
     property string campeon: ""                 // quien llegó a 500 fichas (fin del torneo)
     property var perdieron: []                  // quienes quedaron en 0 en la última carrera
@@ -97,6 +113,11 @@ Item {
     property bool camaraMeta: false              // últimos 2 s: cámara horizontal en la meta
     property real camK: 0                        // 0 = sigue al grupo, 1 = en la meta
     property real camFoco: 0                     // 0 = como estaba, 1 = enfocando al ganador (al terminar)
+    // cámara a bordo (sobre el que va primero, por unos segundos)
+    property bool bordo: false
+    property real bordoT: 0
+    property int bordoCarril: 0
+    property real camBordo: 0
     property bool musicaOn: true
     readonly property var canciones: ["musica/galope.ogg", "musica/cabalgata.ogg", "musica/persecucion.ogg", "musica/fanfarria.ogg"]
     property int cancion: 0
@@ -148,6 +169,16 @@ Item {
             musica.pause(); musica.play()     // reabrir la salida en el dispositivo nuevo
         }
     }
+
+    // ---------- Gateras: golpe metálico y campana al abrirse (sonidos/gatera.wav) ----------
+    MediaPlayer {
+        id: sonidoGatera
+        source: Qt.resolvedUrl("sonidos/gatera.wav")
+        audioOutput: AudioOutput { device: salida.device; volume: 1.0 }
+    }
+    // puertas de las gateras: 0 cerradas, 1 abiertas (se abren al largar)
+    property real puertas: (estado === "carrera" || estado === "fin") ? 1 : 0
+    Behavior on puertas { NumberAnimation { duration: 280; easing.type: Easing.OutQuad } }
 
     // ---------- Disparo de largada (ver herramientas/disparo.py) ----------
     // Al disparar, la música baja casi a cero 1,5 s para que el tiro se oiga bien fuerte.
@@ -258,7 +289,8 @@ Item {
                 estado: estado, cuenta: cuenta, faltan: Math.round(metrosFaltan),
                 posiciones: posiciones, orden: orden.map(i => enCarrera[i]),
                 ganador: ganadorNum,
-                caballos: enCarrera.map(k => ({ numero: k, nombre: nombreDe(k), color: colores[k - 1] })),
+                caballos: enCarrera.map(k => ({ numero: k, nombre: nombreDe(k), color: colores[k - 1], cuota: cuotaDe(k), victorias: victorias(k) })),
+                historial: historial.slice(0, 10),
                 apuestas: apuestas, yo: yo,
                 enLinea: enLinea, faltanApostar: faltanApostar,
                 perdieron: perdieron, campeon: campeon, tabla: tabla, meta: fichasMeta,
@@ -298,13 +330,15 @@ Item {
         for (const a of apuestas) {
             let gano = a.caballo === ganadorNum
             let segundo = !gano && a.caballo === segundoNum
-            // gana: cobra 5 veces lo apostado; 2º: se le devuelve lo apostado; si no, lo pierde
-            let cambio = gano ? a.monto * 4 : (segundo ? 0 : -a.monto)
+            // gana: cobra lo apostado por la cuota; 2º: se le devuelve lo apostado; si no, lo pierde
+            let cambio = gano ? Math.round(a.monto * (cuotasCarrera[a.caballo] || 5)) - a.monto : (segundo ? 0 : -a.monto)
             j[a.nombre] = Math.max(0, fichasDe(a.nombre) + cambio)
             res[a.nombre] = { gano: gano, segundo: segundo, cambio: cambio }
         }
         jugadores = j
         resultados = res
+        let hist = [{ numero: ganadorNum, nombre: nombreDe(ganadorNum), color: colores[ganadorNum - 1], cuota: cuotasCarrera[ganadorNum] || 5 }].concat(historial)
+        historial = hist.slice(0, 20)
         // quienes quedaron en 0 fichas: PERDIÓ (ya no hace falta su apuesta para largar)
         perdieron = apuestas.filter(a => j[a.nombre] <= 0).map(a => a.nombre)
         // el que llegó a 500 (si llegan varios, el que más tiene): GANÓ el torneo
@@ -377,7 +411,7 @@ Item {
         llego = [false, false, false, false, false]
         ranking = ""
         metrosFaltan = largo * metrosPorUnidad
-        camZ = 0; camDist = camMin
+        camZ = 0; camDist = camMin; bordo = false; bordoT = 0; camBordo = 0
         camaraMeta = false; camK = 0; camFoco = 0
         tCarrera = 0; kVel = 1; escalaTiempo = 1; tGanador = -1
         estado = "eligiendo"
@@ -413,6 +447,7 @@ Item {
             remate[i] = 0.92 + 0.25 * Math.random()
         }
         relatoReiniciar()
+        cuotasCarrera = cuotas()
         cuenta = 3
         estado = "cuenta"
         decir("3", true)
@@ -425,7 +460,7 @@ Item {
         onTriggered: {
             r.cuenta--
             if (r.cuenta > 0) { r.decir(String(r.cuenta), true) }
-            else { stop(); r.musicaBaja = true; subirMusica.restart(); disparo.stop(); disparo.play(); r.estado = "carrera"; r.decir("¡Largaron!", true) }
+            else { stop(); r.musicaBaja = true; subirMusica.restart(); disparo.stop(); disparo.play(); sonidoGatera.stop(); sonidoGatera.play(); r.estado = "carrera"; r.decir("¡Largaron!", true) }
         }
     }
 
@@ -506,6 +541,12 @@ Item {
             if ((largo - (z[li] + 50)) / Math.max(v[li] * kVel, 1) < 2) camaraMeta = true
         }
         camK += ((camaraMeta ? 1 : 0) - camK) * Math.min(1, dtReal * 5)
+        // cámara a bordo: cada tanto (unos 4,5 s cada 11 s) se pone sobre el que va primero
+        bordoT += dtReal
+        if (!bordo && bordoT > 11 && !camaraMeta && tCarrera > 4 && orden.length === 0) {
+            bordo = true; bordoT = 0; bordoCarril = idx[0]
+        } else if (bordo && (bordoT > 4.5 || camaraMeta || orden.length > 0)) { bordo = false; bordoT = 0 }
+        camBordo += ((bordo ? 1 : 0) - camBordo) * Math.min(1, dtReal * 2.2)
 
         // fin: todos llegaron y frenaron bastante
         if (orden.length === 5 && Math.max.apply(null, v) < 25) estado = "fin"
@@ -618,18 +659,32 @@ Item {
             readonly property vector3d foco: Qt.vector3d(r.carril(carrilGanador) - 0.7514 * distFoco,
                                                          35 + 0.4509 * distFoco,
                                                          r.zs[carrilGanador] + 85 + 0.4809 * distFoco)
-            readonly property vector3d base: seguir.times(1 - r.camK).plus(meta.times(r.camK))
+            // a bordo: arriba del cuello del caballo que va primero, mirando hacia adelante
+            readonly property vector3d aBordo: Qt.vector3d(r.carril(r.bordoCarril), 84, r.zs[r.bordoCarril] + 26)
+            readonly property vector3d base0: seguir.times(1 - r.camK).plus(meta.times(r.camK))
+            readonly property vector3d base: base0.times(1 - r.camBordo).plus(aBordo.times(r.camBordo))
             position: base.times(1 - r.camFoco).plus(foco.times(r.camFoco))
-            eulerRotation.y: (-72.9 - 17.1 * r.camK) * (1 - r.camFoco) + (-57.4) * r.camFoco
-            eulerRotation.x: (-36.3 * (1 - r.camK)) * (1 - r.camFoco) + (-26.8) * r.camFoco
+            eulerRotation.y: ((-72.9 - 17.1 * r.camK) * (1 - r.camBordo) + (-180) * r.camBordo) * (1 - r.camFoco) + (-57.4) * r.camFoco
+            eulerRotation.x: ((-36.3 * (1 - r.camK)) * (1 - r.camBordo) + (-9) * r.camBordo) * (1 - r.camFoco) + (-26.8) * r.camFoco
             fieldOfViewOrientation: r.width < r.height ? PerspectiveCamera.Horizontal : PerspectiveCamera.Vertical
             fieldOfView: r.width < r.height ? 62 : 45
             clipNear: 5
             clipFar: 6000
         }
 
-        DirectionalLight { eulerRotation.x: -45; eulerRotation.y: -60; brightness: 1.1 }
-        DirectionalLight { eulerRotation.x: -25; eulerRotation.y: 120; brightness: 0.45 }
+        // cielo al azar en cada carrera, centrado en la cámara; las luces cambian con él
+        Cielo { id: cieloEsc; tipo: r.cielo; radio: 5400; position: camara.position }
+        // sol (o luna) con sombras
+        DirectionalLight {
+            eulerRotation.x: cieloEsc.solAltura; eulerRotation.y: cieloEsc.solGiro
+            color: cieloEsc.solColor; brightness: cieloEsc.solBrillo
+            castsShadow: true
+            shadowFactor: cieloEsc.sombra
+            shadowMapQuality: Light.ShadowMapQualityHigh
+            shadowMapFar: 2600
+            csmNumSplits: 2
+        }
+        DirectionalLight { eulerRotation.x: -25; eulerRotation.y: 120; color: cieloEsc.rellenoColor; brightness: cieloEsc.rellenoBrillo }
         DirectionalLight { eulerRotation.x: 60; brightness: 0.15 }
 
         // pasto (textura repetida en espejo, así no se notan las uniones; una baldosa = 80 unidades)
@@ -798,6 +853,55 @@ Item {
             }
         }
 
+        // ---------- Gateras de largada: un box por carril con dos puertas que se abren hacia adelante ----------
+        Node {
+            id: gateras
+            // separadores entre carriles (acolchados) y postes
+            Repeater3D {
+                model: 6
+                delegate: Node {
+                    required property int index
+                    x: -131.25 + 52.5 * index
+                    Model { source: "#Cube"; y: 50; z: -53; scale: Qt.vector3d(0.035, 0.75, 1.1)
+                            materials: PrincipledMaterial { baseColor: "#2f7d3a"; roughness: 0.6 } }
+                    Model { source: "#Cube"; y: 58; z: 2; scale: Qt.vector3d(0.06, 1.16, 0.06)
+                            materials: PrincipledMaterial { baseColor: "#e8e8e8"; roughness: 0.4; metalness: 0.4 } }
+                    Model { source: "#Cube"; y: 58; z: -108; scale: Qt.vector3d(0.06, 1.16, 0.06)
+                            materials: PrincipledMaterial { baseColor: "#e8e8e8"; roughness: 0.4; metalness: 0.4 } }
+                    Model { source: "#Cube"; y: 114; z: -53; scale: Qt.vector3d(0.05, 0.05, 1.12)
+                            materials: PrincipledMaterial { baseColor: "#e8e8e8"; roughness: 0.4; metalness: 0.4 } }
+                }
+            }
+            // vigas de arriba (adelante y atrás)
+            Model { source: "#Cube"; y: 116; z: 2; scale: Qt.vector3d(2.7, 0.07, 0.07); materials: PrincipledMaterial { baseColor: "#2f7d3a"; roughness: 0.5 } }
+            Model { source: "#Cube"; y: 116; z: -108; scale: Qt.vector3d(2.7, 0.07, 0.07); materials: PrincipledMaterial { baseColor: "#2f7d3a"; roughness: 0.5 } }
+            // por carril: cartel con el número y las dos puertas
+            Repeater3D {
+                model: 5
+                delegate: Node {
+                    required property int index
+                    x: r.carril(index)
+                    Model { source: "#Rectangle"; y: 103; z: 5; scale: Qt.vector3d(0.16, 0.16, 1)
+                            materials: PrincipledMaterial {
+                                baseColorMap: Texture { source: Qt.resolvedUrl("auto/numero" + r.enCarrera[index] + ".png") }
+                                roughness: 0.6 } }
+                    // puerta izquierda (bisagra en el separador de la izquierda) y derecha
+                    Node {
+                        x: -26.25; z: 4
+                        eulerRotation.y: -100 * r.puertas
+                        Model { source: "#Cube"; x: 12.8; y: 48; scale: Qt.vector3d(0.25, 0.72, 0.025)
+                                materials: PrincipledMaterial { baseColor: "#e04030"; roughness: 0.5 } }
+                    }
+                    Node {
+                        x: 26.25; z: 4
+                        eulerRotation.y: 100 * r.puertas
+                        Model { source: "#Cube"; x: -12.8; y: 48; scale: Qt.vector3d(0.25, 0.72, 0.025)
+                                materials: PrincipledMaterial { baseColor: "#e04030"; roughness: 0.5 } }
+                    }
+                }
+            }
+        }
+
         // los 5 caballos de esta carrera
         Repeater3D {
             model: 5
@@ -840,7 +944,7 @@ Item {
                 color: "white"; font.bold: true
                 font.pixelSize: r.estado === "cuenta" ? r.fs * 2.2 : r.fs * 1.2
                 text: {
-                    if (r.estado === "eligiendo") return r.listosTodos ? (r.segLargada > 0 ? "¡Apostaron todos! Largan en " + r.segLargada + "…\nSe puede cambiar la apuesta" : "¡Apostaron todos! Ya largan…") : "Apuestas abiertas"
+                    if (r.estado === "eligiendo") return r.listosTodos ? (r.segLargada > 0 ? "¡Apostaron todos! Largan en " + r.segLargada + "…\nSe puede cambiar la apuesta" : "¡Apostaron todos! Ya largan…") : "Apuestas abiertas" + (r.historial.length ? "\nÚltimos: " + r.historial.slice(0, 5).map(h => h.numero).join(" · ") : "")
                     if (r.estado === "cuenta") return String(r.cuenta)
                     if (r.orden.length > 0) return "¡Ganó el " + r.ganadorNum + "!"
                     return "¡Largaron!  Faltan " + Math.round(r.metrosFaltan) + " m"

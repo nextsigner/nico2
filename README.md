@@ -36,8 +36,10 @@ Los jugadores tienen que estar en la misma red Wi-Fi que el celular.
 
 ### Torneo
 
-- Cada jugador empieza con 100 fichas. Si su caballo o auto gana, cobra 5 veces lo apostado;
-  si sale 2º, se le devuelve lo apostado.
+- Cada jugador empieza con 100 fichas. Si su caballo o auto gana, cobra lo apostado por la
+  **cuota**: al que tiene menos apuestas, más paga (de 1,5 a 10; sin apuestas, todos pagan 5).
+  Las cuotas cambian mientras se apuesta y quedan fijas al largar. Si sale 2º, se le devuelve
+  lo apostado.
 - Con 0 fichas aparece **"FULANO" PERDIÓ** y queda afuera: ya no hace falta su apuesta para largar.
 - Si queda un solo jugador con fichas, ese gana sin llegar a 500.
 - El primero que llega a 500 fichas: **"FULANO" GANÓ** y se muestra la tabla de posiciones
@@ -59,6 +61,17 @@ El sonido sale por el Bluetooth o los auriculares si están conectados.
 Si Runik tiene Qt Text to Speech, la cuenta, la largada, las vueltas, el ganador, quién perdió
 y quién ganó el torneo se dicen en voz alta. Texto grande, en negrita, blanco sobre fondo negro.
 Los botones funcionan con TalkBack.
+
+### En las dos carreras
+
+- **Cielo al azar** en cada carrera: día, atardecer, noche o nublado (`Cielo.qml`,
+  `herramientas/cielo.py`), con la luz y las **sombras** que corresponden.
+- **Cámara a bordo**: cada tanto, unos segundos sobre el que va primero.
+- **Historial** de los últimos ganadores (de esta sesión): arriba en el celular y en la web,
+  con cuántas veces ganó cada uno y cuánto pagó.
+- Caballos: **gateras** que se abren con un golpe metálico y campana, y **terrones** de tierra
+  además del polvo. Autos: **grilla** de largada pintada, **humo** de las gomas en las frenadas
+  fuertes y **chispas** al pisar los pianos en las curvas (`HumoAutos.qml`).
 
 ### Página de apuestas
 
