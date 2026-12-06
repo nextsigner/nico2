@@ -104,7 +104,7 @@ Item {
 
     // cámara
     property real camS: 0                        // avance (sobre el carril del medio) que mira la cámara
-    readonly property real camMin: width < height ? 520 : 480
+    readonly property real camMin: width < height ? 720 : 660
     property real camDist: camMin
     property bool camaraMeta: false              // últimos 2 s: cámara horizontal en la meta
     property real camK: 0                        // 0 = sigue al grupo, 1 = en la meta
@@ -129,6 +129,18 @@ Item {
         let m = Math.hypot(tx, tz) || 1
         return { x: Circ.X[i] + (Circ.X[j] - Circ.X[i]) * f, z: Circ.Z[i] + (Circ.Z[j] - Circ.Z[i]) * f, tx: tx / m, tz: tz / m }
     }
+    // factor de velocidad en el punto s del circuito (menos de 1 en curvas, más en rectas)
+    function factorVel(s) {
+        let n = Circ.FV.length, u = (((s % Circ.largo) + Circ.largo) % Circ.largo) / Circ.paso
+        let i = Math.floor(u) % n, f = u - Math.floor(u)
+        return Circ.FV[i] + (Circ.FV[(i + 1) % n] - Circ.FV[i]) * f
+    }
+    // punto del camino de la cámara (la línea central alisada): {x, z}
+    function puntoCam(s) {
+        let n = Circ.CX.length, u = (((s % Circ.largo) + Circ.largo) % Circ.largo) / Circ.paso
+        let i = Math.floor(u) % n, j = (i + 1) % n, f = u - Math.floor(u)
+        return { x: Circ.CX[i] + (Circ.CX[j] - Circ.CX[i]) * f, z: Circ.CZ[i] + (Circ.CZ[j] - Circ.CZ[i]) * f }
+    }
     // posición y rumbo del centro del auto del carril i: {x, z, tx, tz, yaw}
     function posAuto(i, s) {
         let p = punto(s - medioAuto), o = desvioCarril(i)
@@ -146,7 +158,7 @@ Item {
     // sigue al grupo: como desde un helicóptero, alto y del lado sur, siempre mirando al norte
     // (así la cámara no gira en las curvas y el circuito se ve como en el plano)
     function vistaSeguir(s, d) {
-        let p = punto(s), a = 52 * Math.PI / 180
+        let p = puntoCam(s), a = 52 * Math.PI / 180
         return vistaHacia(p.x, 20 + d * Math.sin(a), p.z + d * Math.cos(a), p.x, 20, p.z)
     }
     // últimos 2 segundos: horizontal, desde el lado de adentro, sobre la línea de llegada (con las gradas atrás)
@@ -495,6 +507,7 @@ Item {
             cambio[i] = 0.3 + Math.random()
             remate[i] = 0.96 + 0.08 * Math.random()
         }
+        relatoReiniciar()
         cuenta = 3
         estado = "cuenta"
         decir("3", true)
@@ -540,9 +553,11 @@ Item {
                 meta = 0
             }
             v[i] += (meta - v[i]) * Math.min(1, dt * (llego[i] ? 0.8 : 1.2))
-            s[i] += v[i] * kVel * dt
-            // las ruedas giran según lo que recorre el auto en su carril
-            g[i] = (g[i] + v[i] * kVel * dt / radioRueda * 180 / Math.PI) % 360
+            // en las curvas va más despacio y en las rectas más rápido (circuito.js: FV)
+            let avance = v[i] * kVel * factorVel(s[i]) * dt
+            s[i] += avance
+            // las ruedas giran según lo que recorre el auto
+            g[i] = (g[i] + avance / radioRueda * 180 / Math.PI) % 360
             if (!llego[i] && s[i] >= largo) {
                 llego[i] = true
                 o = o.concat([i])
@@ -567,6 +582,7 @@ Item {
         for (let k = 0; k < 5; k++) txt.push((k + 1) + "º " + enCarrera[idx[k]])
         ranking = txt.join("  ")
         posiciones = idx.map(i => enCarrera[i])
+        relatar(idx, s, 150, dt)
         let punta = Math.max.apply(null, s)
         metrosFaltan = Math.max(0, (largo - punta) * metrosPorUnidad)
         let vu = Math.min(vueltas, Math.floor(punta / largoVuelta) + 1)
@@ -575,26 +591,86 @@ Item {
             if (orden.length === 0) decir(vu === vueltas ? "¡Última vuelta!" : "Vuelta " + vu)
         }
 
-        // cámara: sigue al grupo de adelante (los que están a menos de 1200 del puntero)
-        // y se aleja si se estiran
-        let mx = punta, suma = 0, sv = 0, cant = 0, mn = mx
-        for (let i = 0; i < 5; i++) if (s[i] > mx - 1200) { suma += s[i]; sv += v[i]; cant++; mn = Math.min(mn, s[i]) }
-        let centro = Math.min(largo, suma / cant - medioAuto)
-        camS += (sv / cant) * kVel * dt                  // acompaña la velocidad (si no, quedaría atrás)
-        camS += (centro - camS) * Math.min(1, dtReal * 3)
-        camDist += (Math.min(1100, Math.max(camMin, (mx - mn) * 0.9 + 380)) - camDist) * Math.min(1, dtReal * 1.5)
+        // cámara: sigue al grupo de adelante y se aleja si se estiran. Cada auto pesa menos
+        // cuanto más lejos está del puntero (de 1 a 0 entre 600 y 1600 atrás), así no hay
+        // saltos cuando uno entra o sale del grupo.
+        let mx = punta, suma = 0, sv = 0, pes = 0, mn = mx
+        for (let i = 0; i < 5; i++) {
+            let w = Math.max(0, Math.min(1, (1600 - (mx - s[i])) / 1000))
+            if (w <= 0) continue
+            suma += s[i] * w; sv += v[i] * factorVel(s[i]) * w; pes += w
+            mn = Math.min(mn, s[i] + (1 - w) * (mx - s[i]))
+        }
+        let centro = Math.min(largo, suma / pes - medioAuto)
+        camS += (sv / pes) * kVel * dt                   // acompaña la velocidad (si no, quedaría atrás)
+        camS += (centro - camS) * Math.min(1, dtReal * 1.2)
+        camDist += (Math.min(1400, Math.max(camMin, (mx - mn) * 0.9 + 500)) - camDist) * Math.min(1, dtReal * 0.8)
 
         // últimos 2 segundos: la cámara se va a la línea de llegada, horizontal
         if (!camaraMeta && orden.length === 0) {
             let li = 0
             for (let i = 1; i < 5; i++) if (s[i] > s[li]) li = i
-            if ((largo - s[li]) / Math.max(v[li] * kVel, 1) < 2) camaraMeta = true
+            if ((largo - s[li]) / Math.max(v[li] * kVel * factorVel(s[li]), 1) < 2) camaraMeta = true
         }
         camK += ((camaraMeta ? 1 : 0) - camK) * Math.min(1, dtReal * 5)
         aplicarCamara()
 
         // fin: todos llegaron y frenaron bastante
         if (orden.length === 5 && Math.max.apply(null, v) < velBase * 0.13) estado = "fin"
+    }
+
+    // ---------- Relato en vivo (con los nombres) ----------
+    // Se fija en quién va primero y quién lo ataca. Usa la voz en fila con la clave "relato":
+    // si hay un comentario pendiente sin leer, lo reemplaza el nuevo (así no se atrasa).
+    property int relLider: -1          // carril del que va primero (confirmado)
+    property int relCand: -1           // carril que pasó adelante, esperando confirmarse
+    property real relCandT: 0
+    property int relAsomo: -1          // carril del segundo que ya se anunció que ataca
+    property real relSilencio: 0       // segundos sin comentar
+    property int relN: 0
+    function relatoReiniciar() { relLider = -1; relCand = -1; relCandT = 0; relAsomo = -1; relSilencio = 0; relN = 0 }
+    function unoDe(l) { return l[Math.floor(Math.random() * l.length)] }
+    function relatar(idx, pos, cerca, dt) {
+        if (orden.length > 0 || tCarrera < 1.5) return
+        relSilencio += dt
+        let p = idx[0], seg = idx[1]
+        let np = nombreDe(enCarrera[p]), ns = nombreDe(enCarrera[seg])
+        if (relLider < 0) {
+            relLider = p; relSilencio = 0
+            decir(unoDe([np + " toma la punta", "Sale mejor " + np + ", va primero", np + " arranca adelante"]), false, "relato")
+            return
+        }
+        // cambio de puntero: tiene que sostenerse medio segundo
+        if (p !== relLider) {
+            if (relCand !== p) { relCand = p; relCandT = 0 }
+            relCandT += dt
+            if (relCandT >= 0.5) {
+                let viejo = nombreDe(enCarrera[relLider])
+                relLider = p; relCand = -1; relSilencio = 0
+                relAsomo = seg          // el que perdió la punta queda segundo: no anunciar que "se asoma" enseguida
+                decir(unoDe(["¡" + np + " gana el primer puesto!", "¡" + np + " pasa al frente!",
+                             "¡" + np + " supera a " + viejo + "!", "¡Ahora manda " + np + "!"]), false, "relato")
+            }
+            return
+        }
+        relCand = -1
+        let dif = pos[p] - pos[seg]
+        // el segundo se acerca
+        if (dif < cerca && relAsomo !== seg && relSilencio > 2.5 && tCarrera > 4) {
+            relAsomo = seg; relSilencio = 0
+            decir(unoDe(["Se asoma " + ns, ns + " viene atacando", ns + " se acerca a " + np, "¡Atención con " + ns + "!"]), false, "relato")
+            return
+        }
+        if (dif > cerca * 2.5 && relAsomo === seg) relAsomo = -1
+        // si hace rato que no se dice nada, cómo vienen
+        if (relSilencio > 7) {
+            relSilencio = 0; relN++
+            let n3 = nombreDe(enCarrera[idx[2]])
+            let frases = [np + " va primero, " + ns + " segundo", np + " sigue adelante",
+                          np + " lidera, lo sigue " + ns + " y tercero " + n3]
+            if (dif > cerca * 4) frases.push(np + " se escapa", np + " saca ventaja")
+            decir(unoDe(frases), false, "relato")
+        }
     }
 
     FrameAnimation {

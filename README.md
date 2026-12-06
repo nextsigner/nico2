@@ -67,6 +67,9 @@ hasta 500) y la cuenta de la pausa antes de largar. Los montos que no te alcanza
 apagados y el celular vibra al largar y con tu resultado. Las dos páginas salen de una sola
 plantilla: `herramientas/paginas.py`.
 
+Hay **relato en vivo** con los nombres: quién toma la punta, quién se asoma, quién pasa al
+frente y cómo vienen (en caballos también avisa los últimos 300 metros).
+
 Los avisos de voz se ponen en fila: cada uno espera a que termine el anterior. Si un jugador
 cambia su apuesta antes de que se lea, se lee solo la última. La cuenta, la largada y el
 ganador se dicen en el momento.
@@ -86,6 +89,9 @@ ganador se dicen en el momento.
   `circuito.js` (la línea central y el minimapa), `pista/` (asfalto, líneas, pianos, llegada,
   gradas y techo) y `gradas/publico_autos.xml`. Una vuelta mide unos 830 m a escala del auto.
   El avance de cada auto se mide sobre la línea central, así que ningún carril tiene ventaja.
+  Los autos frenan en las curvas y aceleran en las rectas (`FV` en `circuito.js`, calculado
+  según lo cerrada que es cada curva, con la vuelta durando lo mismo). La cámara sigue un
+  camino alisado del circuito (`CX`, `CZ`), así no da tirones en las curvas cerradas.
 - Las dos páginas de apuestas las sirve la propia app con `ServidorHttp` en el puerto 8080
   (`GET /api/estado?nombre=…` y `POST /api/apostar`). Al volver al menú se suelta el puerto.
 - `herramientas/malla.py`: escribe las mallas `.mesh` (mismo formato que las de los caballos).

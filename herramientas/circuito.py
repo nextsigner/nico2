@@ -81,6 +81,26 @@ open('circuito.js', 'w').write(
     '// para pasar de (X, Z) al minimapa: ((X - mx0) / lado, (Z - mz0) / lado)\n'
     'var mx0 = %.2f\nvar mz0 = %.2f\nvar lado = %.2f\n' % (mx0, mz0, lado))
 
+# ---- velocidad según la curva y camino suave para la cámara ----
+from scipy.ndimage import gaussian_filter1d, minimum_filter1d
+ang = np.unwrap(np.arctan2(TZ, TX))
+kap = np.abs(np.gradient(ang)) / paso                     # curvatura (1 / radio)
+kap = gaussian_filter1d(kap, 2, mode='wrap')
+R = 1 / np.maximum(kap, 1e-6)
+fv = 0.6 + 0.65 * np.clip((R - 150) / 1350, 0, 1)        # 0,6 en la curva más cerrada, 1,25 en recta
+# frena antes de la curva (mira 200 unidades adelante) y lo suaviza
+ad = int(200 / paso)
+fv = np.array([fv[[(i + k) % len(fv) for k in range(ad + 1)]].min() for i in range(len(fv))])
+fv = gaussian_filter1d(fv, 4, mode='wrap')
+fv *= np.mean(1 / fv)                                     # la vuelta tarda lo mismo que a velocidad pareja
+CX = gaussian_filter1d(X, 15, mode='wrap'); CZ = gaussian_filter1d(Z, 15, mode='wrap')
+with open('circuito.js', 'a') as fjs:
+    fjs.write('// factor de velocidad en cada punto (menos en las curvas, más en las rectas; el promedio de 1/FV es 1)\n'
+              'var FV = [%s]\n' % ','.join('%.3f' % v for v in fv) +
+              '// camino de la cámara: la línea central alisada (en las curvas cerradas corta camino, sin tirones)\n'
+              'var CX = [%s]\nvar CZ = [%s]\n' % (f(CX), f(CZ)))
+print('factor velocidad: min %.2f max %.2f' % (fv.min(), fv.max()))
+
 # ---- cintas a lo largo del circuito ----
 def cinta(o0, o1, y, paso=10, s0=None, s1=None, escU=None, escV=None):
     sv, xs, zs, tx, tz, _ = muestrear(paso)

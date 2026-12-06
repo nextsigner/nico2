@@ -412,6 +412,7 @@ Item {
             cambio[i] = 0.3 + Math.random()
             remate[i] = 0.92 + 0.25 * Math.random()
         }
+        relatoReiniciar()
         cuenta = 3
         estado = "cuenta"
         decir("3", true)
@@ -483,8 +484,13 @@ Item {
         for (let k = 0; k < 5; k++) txt.push((k + 1) + "º " + enCarrera[idx[k]])
         ranking = txt.join("  ")
         posiciones = idx.map(i => enCarrera[i])
+        relatar(idx, z, 35, dt)
         let punta = Math.max.apply(null, z) + 50
         metrosFaltan = Math.max(0, (largo - punta) * metrosPorUnidad)
+        if (!relUltimos && orden.length === 0 && metrosFaltan < 300) {
+            relUltimos = true
+            decir("¡Últimos 300 metros! Adelante " + nombreDe(posiciones[0]), false, "relato")
+        }
 
         // cámara: sigue al grupo y se aleja si se estiran
         let mx = Math.max.apply(null, z), mn = Math.min.apply(null, z)
@@ -503,6 +509,61 @@ Item {
 
         // fin: todos llegaron y frenaron bastante
         if (orden.length === 5 && Math.max.apply(null, v) < 25) estado = "fin"
+    }
+
+    // ---------- Relato en vivo (con los nombres) ----------
+    // Se fija en quién va primero y quién lo ataca. Usa la voz en fila con la clave "relato":
+    // si hay un comentario pendiente sin leer, lo reemplaza el nuevo (así no se atrasa).
+    property int relLider: -1          // carril del que va primero (confirmado)
+    property int relCand: -1           // carril que pasó adelante, esperando confirmarse
+    property real relCandT: 0
+    property int relAsomo: -1          // carril del segundo que ya se anunció que ataca
+    property real relSilencio: 0       // segundos sin comentar
+    property int relN: 0
+    property bool relUltimos: false
+    function relatoReiniciar() { relLider = -1; relCand = -1; relCandT = 0; relAsomo = -1; relSilencio = 0; relN = 0; relUltimos = false }
+    function unoDe(l) { return l[Math.floor(Math.random() * l.length)] }
+    function relatar(idx, pos, cerca, dt) {
+        if (orden.length > 0 || tCarrera < 1.5) return
+        relSilencio += dt
+        let p = idx[0], seg = idx[1]
+        let np = nombreDe(enCarrera[p]), ns = nombreDe(enCarrera[seg])
+        if (relLider < 0) {
+            relLider = p; relSilencio = 0
+            decir(unoDe([np + " toma la punta", "Sale mejor " + np + ", va primero", np + " arranca adelante"]), false, "relato")
+            return
+        }
+        // cambio de puntero: tiene que sostenerse medio segundo
+        if (p !== relLider) {
+            if (relCand !== p) { relCand = p; relCandT = 0 }
+            relCandT += dt
+            if (relCandT >= 0.5) {
+                let viejo = nombreDe(enCarrera[relLider])
+                relLider = p; relCand = -1; relSilencio = 0
+                relAsomo = seg          // el que perdió la punta queda segundo: no anunciar que "se asoma" enseguida
+                decir(unoDe(["¡" + np + " gana el primer puesto!", "¡" + np + " pasa al frente!",
+                             "¡" + np + " supera a " + viejo + "!", "¡Ahora manda " + np + "!"]), false, "relato")
+            }
+            return
+        }
+        relCand = -1
+        let dif = pos[p] - pos[seg]
+        // el segundo se acerca
+        if (dif < cerca && relAsomo !== seg && relSilencio > 2.5 && tCarrera > 4) {
+            relAsomo = seg; relSilencio = 0
+            decir(unoDe(["Se asoma " + ns, ns + " viene atacando", ns + " se acerca a " + np, "¡Atención con " + ns + "!"]), false, "relato")
+            return
+        }
+        if (dif > cerca * 2.5 && relAsomo === seg) relAsomo = -1
+        // si hace rato que no se dice nada, cómo vienen
+        if (relSilencio > 7) {
+            relSilencio = 0; relN++
+            let n3 = nombreDe(enCarrera[idx[2]])
+            let frases = [np + " va primero, " + ns + " segundo", np + " sigue adelante",
+                          np + " lidera, lo sigue " + ns + " y tercero " + n3]
+            if (dif > cerca * 4) frases.push(np + " se escapa", np + " saca ventaja")
+            decir(unoDe(frases), false, "relato")
+        }
     }
 
     FrameAnimation {
