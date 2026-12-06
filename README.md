@@ -87,8 +87,8 @@ ganador se dicen en el momento.
   cuello hace de contrapeso, la cola ondea y los cascos levantan polvo (`PolvoCaballos.qml`,
   partículas de Qt: si Runik no trae ese módulo, la carrera anda igual sin polvo). El jinete es
   un modelo de Meshy AI parado en pose de T que `herramientas/jinete.py` dobla en posición de
-  carrera (agachado, con estribos cortos); cada número tiene sus dos colores (chaqueta y casco,
-  y la banda cruzada y los brazaletes).
+  carrera (agachado, con estribos cortos). La textura es la foto de frente del jinete; de ella
+  salen 10 versiones (`caballo/jinete1..10.jpg`) con la chaqueta y el casco de otro color.
   el público y los árboles (`herramientas/publico.py`), `suelo/` y la página `web/caballos/`.
 - **Autos**: `CarreraAutos.qml`, `Auto.qml` (el sedán de Meshy AI: carrocería del color de
   cada auto, vidrios, faros, luces y 4 ruedas que giran; `auto/*.mesh`, hechas con

@@ -1,11 +1,11 @@
 # Convierte el jinete del STL (Meshy AI, parado en pose de T) en un jinete agachado sobre el caballo:
-# le pone un esqueleto simple (cadera, columna, cabeza, brazos y piernas), lo dobla en las
-# articulaciones con transiciones suaves y lo separa por colores:
-#   caballo/jinete_primario.mesh    chaqueta y casco (color 1 de cada número)
-#   caballo/jinete_secundario.mesh  la banda cruzada y los brazaletes (color 2)
-#   caballo/jinete_cara.mesh, jinete_pantalon.mesh, jinete_negro.mesh (botas, guantes y antiparras)
-# Mallas en metros, mirando a +Z, con el origen en la cadera.
-# Uso (desde la raíz del repo): python3 herramientas/jinete.py jinete.stl
+# le pone un esqueleto simple (cadera, columna, cabeza, brazos y piernas) y lo dobla en las
+# articulaciones con transiciones suaves. La textura es la foto de frente del jinete (la misma con
+# la que se hizo el modelo), proyectada de frente sobre la pose de T; de ella salen 10 versiones
+# con la chaqueta y el casco de distinto color (el azul de la foto se cambia por otro color).
+#   caballo/jinete.mesh          malla en metros, mirando a +Z, con el origen en la cadera
+#   caballo/jinete1..10.jpg      texturas (una por número)
+# Uso (desde la raíz del repo): python3 herramientas/jinete.py jinete.stl foto.png
 import numpy as np, sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from malla import guardar, simplificar
@@ -15,22 +15,55 @@ dt = np.dtype([('n', '<f4', 3), ('v', '<f4', (3, 3)), ('a', '<u2')])
 V = np.frombuffer(d, dtype=dt, count=n, offset=84)['v'].astype(np.float64)   # z arriba, mira a -y, 75 de alto
 ALTO_M = 1.65; K = ALTO_M / 75.0
 
-# ---------- colores (en la pose de T) ----------
-c = V.mean(1); x, y, z = c[:, 0], c[:, 1], c[:, 2]; ax = np.abs(x)
-cls = np.full(n, 'primario', dtype=object)
-cls[z < 46.5] = 'pantalon'
-cls[z < 16] = 'negro'                                                  # botas
-cabeza = (z > 63.2) & (ax < 6)
-cls[cabeza] = 'cara'
-cls[cabeza & ((z > 69.6) | ((y > 1.2) & (z > 65.5)))] = 'primario'     # casco
-cls[cabeza & (z > 68.3) & (z < 70.6) & (y < -2.6)] = 'negro'           # antiparras
-cls[(ax > 26.3) & (z > 50)] = 'negro'                                  # guantes
-# banda cruzada en el torso: del hombro (x 8, z 60) a la cadera (x -6, z 46.5)
-tor = (z > 46.5) & (z < 62.5) & (ax < 9.5)
-a0, a1 = np.array([8.0, 60.5]), np.array([-6.5, 46.5]); dvec = (a1 - a0) / np.linalg.norm(a1 - a0)
-rel = np.stack([x, z], 1) - a0; dist = np.abs(rel[:, 0] * dvec[1] - rel[:, 1] * dvec[0])
-cls[tor & (dist < 1.9)] = 'secundario'
-cls[(z > 52) & (ax > 13) & (ax < 16.3)] = 'secundario'                 # brazaletes
+# ---------- simplificar en la pose de T (así la textura se calcula sobre la pose original) ----------
+pos0, _, F0 = simplificar(V, 0.4)
+print('malla:', len(pos0), 'vértices', len(F0), 'triángulos')
+
+# ---------- textura: la foto de frente ----------
+from PIL import Image
+foto = Image.open(sys.argv[2]).convert('RGB')
+# en la foto: de punta a punta de los dedos x = 10..1209 px (x del modelo -32,2..32,2) y del casco
+# a las suelas y = 630..2050 px (z del modelo 75..0); se recorta esa zona con un margen
+X0, X1, Y0, Y1 = 0, foto.width, 600, 2080
+ax_, bx_ = (1209 - 10) / 64.4, (1209 + 10) / 2
+az_, bz_ = -(2050 - 630) / 75.0, 2050.0
+def uvDe(p):
+    u = (p[:, 0] * ax_ + bx_ - X0) / (X1 - X0)
+    t = (p[:, 2] * az_ + bz_ - Y0) / (Y1 - Y0)
+    return np.stack([u, 1 - t], 1)
+uv0 = uvDe(pos0)
+# la nuca y la parte de atrás del casco: el color del casco (si no, se vería la cara atrás)
+atras = (pos0[:, 2] > 63.5) & (np.abs(pos0[:, 0]) < 6) & (pos0[:, 1] > 0.8)
+uv0[atras] = uvDe(np.array([[0.0, 0, 74.0]]))[0]
+recorte = foto.crop((X0, Y0, X1, Y1))
+recorte = recorte.resize((512, round(512 * (Y1 - Y0) / (X1 - X0))), Image.LANCZOS)
+# el fondo blanco se rellena con el color del borde más cercano del jinete, así los costados
+# (que en la proyección de frente caen justo en el borde de la silueta) no salen blancos
+from scipy import ndimage as nd
+arr = np.asarray(recorte).astype(np.uint8)
+fondo = arr.min(2) > 238
+fondo = nd.binary_dilation(fondo, iterations=2) & (arr.min(2) > 200)
+_, (iy, ix) = nd.distance_transform_edt(fondo, return_indices=True)
+recorte = Image.fromarray(arr[iy, ix])
+hsv = np.asarray(recorte.convert('HSV')).astype(float)
+rgb = np.asarray(recorte).astype(float)
+# el azul de la chaqueta y el casco
+H, S_, Vv = hsv[..., 0] * 360 / 255, hsv[..., 1] / 255, hsv[..., 2] / 255
+azul = (H > 200) & (H < 255) & (S_ > 0.35) & (Vv > 0.15)
+import colorsys
+COLORES = [('rojo', 0, 0.9), ('azul', None, None), ('verde', 130, 0.85), ('amarillo', 50, 0.95), ('rosa', 325, 0.6),
+           ('blanco', 'blanco', 0), ('naranja', 25, 0.95), ('violeta', 275, 0.8), ('celeste', 195, 0.75), ('bordo', 345, 0.85)]
+for k, (nom, hue, sat) in enumerate(COLORES, 1):
+    out = rgb.copy()
+    if hue is not None:
+        hh, vv = H[azul], Vv[azul]
+        if hue == 'blanco':
+            col = np.stack([0.55 + 0.45 * vv] * 3, 1)
+        else:
+            lum = np.clip(vv * (1.25 if hue in (50, 195) else 1.0), 0, 1)
+            col = np.array([colorsys.hsv_to_rgb(hue / 360, sat, l) for l in lum])
+        out[azul] = col * 255
+    Image.fromarray(out.astype(np.uint8)).save(f'caballo/jinete{k}.jpg', quality=90)
 
 # ---------- esqueleto (coordenadas del STL) ----------
 J = {'cad': np.array([0, 0.5, 40.0]), 'cin': np.array([0, 0.5, 46.0]), 'cue': np.array([0, 0.5, 62.5]),
@@ -72,7 +105,7 @@ def mover(P, hueso):
 def paso(v, a, b): t = np.clip((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 
 # ---------- pesos suaves por vértice ----------
-P = V.reshape(-1, 3); px, py, pz = P[:, 0], P[:, 1], P[:, 2]; pa = np.abs(px)
+P = pos0.copy(); px, py, pz = P[:, 0], P[:, 1], P[:, 2]; pa = np.abs(px)
 lado = np.where(px >= 0, 'I', 'D')
 out = np.zeros_like(P)
 brazo = (pa > 8.6) & (pz > 51)
@@ -92,14 +125,9 @@ for L, s in (('I', 1), ('D', -1)):
     w1 = 1 - paso(pz[m], 34.0, 38.5); w2 = 1 - paso(pz[m], 18.5, 21.5)
     Q = mover(P[m], 'cad') * (1 - w1)[:, None] + mover(P[m], 'mus' + L) * w1[:, None]
     out[m] = Q * (1 - w2)[:, None] + mover(P[m], 'pie' + L) * w2[:, None]
-T = out.reshape(-1, 3, 3)
-
 # a coordenadas de Qt en metros: X = x, Y = z, Z = -y; origen en la cadera
-def aQt(T):
-    Q = np.empty_like(T); Q[..., 0] = T[..., 0]; Q[..., 1] = T[..., 2] - J['cad'][2]; Q[..., 2] = -(T[..., 1] - J['cad'][1])
-    return Q * K
-for nombre, celda in (('primario', 0.45), ('secundario', 0.45), ('cara', 0.3), ('pantalon', 0.5), ('negro', 0.4)):
-    pos, nor, Fc = simplificar(aQt(T[cls == nombre]), celda * K)
-    guardar(f'caballo/jinete_{nombre}.mesh', pos, nor, np.zeros((len(pos), 2)), Fc)
-    print(nombre, len(pos), 'vértices', len(Fc), 'triángulos')
-allQ = aQt(T).reshape(-1, 3); print('caja (m):', allQ.min(0).round(2), allQ.max(0).round(2))
+Q = np.empty_like(out); Q[:, 0] = out[:, 0]; Q[:, 1] = out[:, 2] - J['cad'][2]; Q[:, 2] = -(out[:, 1] - J['cad'][1])
+Q *= K
+from malla import normales
+guardar('caballo/jinete.mesh', Q, normales(Q, F0), uv0, F0)
+print('caja (m):', Q.min(0).round(2), Q.max(0).round(2))

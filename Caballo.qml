@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick3D
 
 // Un caballo de la carrera, con su jinete. Mira hacia +Z.
-// numero (1..10) elige la textura (pelaje y número del paño) y los colores del jinete.
+// numero (1..10) elige la textura (pelaje y número del paño) y el color de la ropa del jinete.
 // fase: ciclo del tranco en radianes (avanza con lo que recorre el caballo, así los cascos no patinan).
 // intensidad: 0 quieto .. 1 en movimiento pleno.
 // marcha: 0 trote .. 1 galope (pasa de una a otra según la velocidad).
@@ -21,12 +21,6 @@ Node {
     property bool voltearTextura: false
     property real brillo: 0          // 0.3 = 30 % más de brillo (se suma la propia textura como luz)
     property bool conJinete: true
-
-    // colores del jinete, uno por número: chaqueta y casco, y la banda cruzada y los brazaletes
-    readonly property var chaquetas: ["#e02020", "#2050e0", "#20a040", "#f0c000", "#ff60b0",
-                                      "#f0f0f0", "#f07010", "#8030c0", "#30c0f0", "#202020"]
-    readonly property var cascos:    ["#ffffff", "#151515", "#ffffff", "#2050e0", "#ffffff",
-                                      "#e02020", "#202020", "#ffd000", "#ffffff", "#f07010"]
 
     // ciclo de 0 a 1
     readonly property real ciclo: { let u = fase / (2 * Math.PI); return u - Math.floor(u) }
@@ -75,11 +69,17 @@ Node {
         metalness: 0
         cullMode: Material.NoCulling
     }
-    PrincipledMaterial { id: chaqueta; baseColor: c.chaquetas[(c.numero - 1) % 10]; roughness: 0.5; cullMode: Material.NoCulling }
-    PrincipledMaterial { id: casco; baseColor: c.cascos[(c.numero - 1) % 10]; roughness: 0.35; cullMode: Material.NoCulling }
-    PrincipledMaterial { id: pantalon; baseColor: "#f2f2ee"; roughness: 0.7; cullMode: Material.NoCulling }
-    PrincipledMaterial { id: botas; baseColor: "#1a1a1a"; roughness: 0.4; cullMode: Material.NoCulling }
-    PrincipledMaterial { id: cara; baseColor: "#e0b090"; roughness: 0.6; cullMode: Material.NoCulling }
+    // jinete: la foto del modelo como textura, con la chaqueta y el casco del color de cada número
+    PrincipledMaterial {
+        id: ropaJinete
+        baseColorMap: Texture {
+            source: Qt.resolvedUrl("caballo/jinete" + ((c.numero - 1) % 10 + 1) + ".jpg")
+            generateMipmaps: true
+            mipFilter: Texture.Linear
+        }
+        roughness: 0.6
+        cullMode: Material.NoCulling
+    }
 
     // una pata: cadera (arriba) y rodilla (abajo)
     component Pata: Node {
@@ -128,11 +128,7 @@ Node {
             position: Qt.vector3d(0, 59 - c.subeBaja * 0.5, -4)
             eulerRotation.x: -c.hamaca * 0.7
             scale: Qt.vector3d(33, 33, 33)
-            Model { source: Qt.resolvedUrl("caballo/jinete_primario.mesh"); materials: [chaqueta] }
-            Model { source: Qt.resolvedUrl("caballo/jinete_secundario.mesh"); materials: [casco] }
-            Model { source: Qt.resolvedUrl("caballo/jinete_pantalon.mesh"); materials: [pantalon] }
-            Model { source: Qt.resolvedUrl("caballo/jinete_negro.mesh"); materials: [botas] }
-            Model { source: Qt.resolvedUrl("caballo/jinete_cara.mesh"); materials: [cara] }
+            Model { source: Qt.resolvedUrl("caballo/jinete.mesh"); materials: [ropaJinete] }
         }
     }
 }
