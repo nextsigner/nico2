@@ -113,11 +113,12 @@ Item {
     property bool camaraMeta: false              // últimos 2 s: cámara horizontal en la meta
     property real camK: 0                        // 0 = sigue al grupo, 1 = en la meta
     property real camFoco: 0                     // 0 = como estaba, 1 = enfocando al ganador (al terminar)
-    // vista desde arriba: una sola vez, a los 10 s de carrera, durante 4 s
-    property bool arriba: false
-    property bool arribaHecha: false
-    property real arribaT: 0
-    property real camArriba: 0
+    // vista desde arriba: una sola vez, a los 10 s de carrera, durante 3 s
+    // (ojo: no llamarlas "arriba", que es el id del texto de arriba)
+    property bool vistaAlta: false
+    property bool vistaAltaHecha: false
+    property real vistaAltaT: 0
+    property real camAlta: 0
     property bool musicaOn: true
     readonly property var canciones: ["musica/galope.ogg", "musica/cabalgata.ogg", "musica/persecucion.ogg", "musica/fanfarria.ogg"]
     property int cancion: 0
@@ -411,7 +412,7 @@ Item {
         llego = [false, false, false, false, false]
         ranking = ""
         metrosFaltan = largo * metrosPorUnidad
-        camZ = 0; camDist = camMin; arriba = false; arribaHecha = false; arribaT = 0; camArriba = 0
+        camZ = 0; camDist = camMin; vistaAlta = false; vistaAltaHecha = false; vistaAltaT = 0; camAlta = 0
         camaraMeta = false; camK = 0; camFoco = 0
         tCarrera = 0; kVel = 1; escalaTiempo = 1; tGanador = -1
         estado = "eligiendo"
@@ -542,9 +543,9 @@ Item {
         }
         camK += ((camaraMeta ? 1 : 0) - camK) * Math.min(1, dtReal * 5)
         // vista desde arriba a mitad de carrera (una sola vez)
-        if (!arribaHecha && tCarrera >= 10 && !camaraMeta) { arriba = true; arribaHecha = true; arribaT = 0 }
-        if (arriba) { arribaT += dtReal; if (arribaT > 4 || camaraMeta) arriba = false }
-        camArriba += ((arriba ? 1 : 0) - camArriba) * Math.min(1, dtReal * 1.6)
+        if (!vistaAltaHecha && tCarrera >= 10 && !camaraMeta) { vistaAlta = true; vistaAltaHecha = true; vistaAltaT = 0 }
+        if (vistaAlta) { vistaAltaT += dtReal; if (vistaAltaT > 3 || camaraMeta) vistaAlta = false }
+        camAlta += ((vistaAlta ? 1 : 0) - camAlta) * Math.min(1, dtReal * 1.8)
 
         // fin: todos llegaron y frenaron bastante
         if (orden.length === 5 && Math.max.apply(null, v) < 25) estado = "fin"
@@ -658,7 +659,7 @@ Item {
                                                          35 + 0.4509 * distFoco,
                                                          r.zs[carrilGanador] + 85 + 0.4809 * distFoco)
             // desde arriba: alto sobre el grupo, mirando casi derecho hacia abajo (corren de izquierda a derecha)
-            readonly property real suave: r.camArriba * r.camArriba * (3 - 2 * r.camArriba)
+            readonly property real suave: r.camAlta * r.camAlta * (3 - 2 * r.camAlta)
             readonly property vector3d desdeArriba: Qt.vector3d(-40, 380 + r.camDist * 1.3, r.camZ + 30)
             readonly property vector3d base0: seguir.times(1 - r.camK).plus(meta.times(r.camK))
             readonly property vector3d base: base0.times(1 - suave).plus(desdeArriba.times(suave))

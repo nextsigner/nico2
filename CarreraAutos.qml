@@ -128,6 +128,7 @@ Item {
     property real camFoco: 0                     // 0 = como estaba, 1 = enfocando al ganador (al terminar)
     // cámara a bordo (sobre el que va último, por unos segundos: se ve a todos adelante)
     property bool bordo: false
+    property bool bordoHecho: false
     property real bordoT: 0
     property int bordoCarril: 0
     property real camBordo: 0
@@ -568,7 +569,7 @@ Item {
         llego = [false, false, false, false, false]
         ranking = ""
         metrosFaltan = largo * metrosPorUnidad
-        camS = 0; camDist = camMin; bordo = false; bordoT = 0; camBordo = 0; bordoVista = null; camSuave = null
+        camS = 0; camDist = camMin; bordo = false; bordoHecho = false; bordoT = 0; camBordo = 0; bordoVista = null; camSuave = null
         camaraMeta = false; camK = 0; camFoco = 0
         tCarrera = 0; kVel = 1; escalaTiempo = 1; tGanador = -1
         aplicarCamara()
@@ -803,13 +804,16 @@ Item {
         }
         // pasa despacio (más o menos en un segundo)
         camK += ((camaraMeta ? 1 : 0) - camK) * Math.min(1, dtReal * 2.6)
-        // cámara a bordo: cada tanto (unos 5 s cada 12 s) se pone sobre el que va último
+        // cámara a bordo: una sola vez por carrera, más o menos al terminar la primera vuelta,
+        // 5 s sobre el que va último
         bordoT += dtReal
+        let puntaS = Math.max.apply(null, s), listoBordo = !bordoHecho && puntaS > largoVuelta * 0.92
         // (solo cuando el último va más o menos para el mismo lado que mira la cámara: así no gira tanto)
         let giroBordo = 999
-        if (!bordo && bordoT > 12) { let ys = vistaSeguir(camS, camDist).yaw; giroBordo = Math.abs(girarCerca(vistaBordo(idx[4]).yaw, ys) - ys) }
-        if (!bordo && bordoT > 12 && giroBordo < 75 && !camaraMeta && tCarrera > 4 && orden.length === 0) {
-            bordo = true; bordoT = 0; bordoCarril = idx[4]; bordoVista = null
+        if (!bordo && listoBordo) { let ys = vistaSeguir(camS, camDist).yaw; giroBordo = Math.abs(girarCerca(vistaBordo(idx[4]).yaw, ys) - ys) }
+        // (si en 10 s no se dio que vaya para el mismo lado, entra igual)
+        if (!bordo && listoBordo && (giroBordo < 75 || puntaS > largoVuelta * 1.25) && !camaraMeta && orden.length === 0) {
+            bordo = true; bordoHecho = true; bordoT = 0; bordoCarril = idx[4]; bordoVista = null
         } else if (bordo && (bordoT > 5 || camaraMeta || orden.length > 0)) { bordo = false; bordoT = 0 }
         camBordo += ((bordo ? 1 : 0) - camBordo) * Math.min(1, dtReal * 1.2)
         // la vista a bordo también se suaviza (si no, en las curvas cerradas gira de golpe)
@@ -1087,6 +1091,8 @@ Item {
             delegate: Auto {
                 required property int index
                 readonly property var q: r.posAuto(index, r.ss[index])
+                // faros: fuertes de noche, medianos al atardecer, suaves de día
+                faros: [0.25, 0.6, 1, 0.35][r.cielo]
                 numero: r.enCarrera[index]
                 color: r.colores[r.enCarrera[index] - 1]
                 x: q.x

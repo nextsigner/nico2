@@ -10,6 +10,7 @@ Node {
     property color color: "red"
     property real giro: 0
     property real brillo: 0          // 0.3 = 30 % más de brillo
+    property real faros: 0.3         // 0 apagados .. 1 de noche (iluminan la pista y a los de adelante)
 
     PrincipledMaterial {
         id: pintura
@@ -23,8 +24,23 @@ Node {
     PrincipledMaterial { id: vidrio; baseColor: "#141a22"; roughness: 0.12; metalness: 0.3; cullMode: Material.NoCulling }
     PrincipledMaterial { id: goma; baseColor: "#1a1a1a"; roughness: 0.9; cullMode: Material.NoCulling }
     PrincipledMaterial { id: metal; baseColor: "#c8ccd0"; roughness: 0.3; metalness: 0.6; cullMode: Material.NoCulling }
-    PrincipledMaterial { id: faro; baseColor: "#f4f4ec"; emissiveFactor: Qt.vector3d(0.5, 0.5, 0.45); roughness: 0.2; cullMode: Material.NoCulling }
-    PrincipledMaterial { id: luzRoja; baseColor: "#c01010"; emissiveFactor: Qt.vector3d(0.6, 0.05, 0.05); roughness: 0.3; cullMode: Material.NoCulling }
+    PrincipledMaterial { id: faro; baseColor: "#f4f4ec"; emissiveFactor: Qt.vector3d(0.5 + a.faros, 0.5 + a.faros, 0.45 + a.faros * 0.9); roughness: 0.2; cullMode: Material.NoCulling }
+    PrincipledMaterial { id: luzRoja; baseColor: "#c01010"; emissiveFactor: Qt.vector3d(0.6 + a.faros * 0.6, 0.05, 0.05); roughness: 0.3; cullMode: Material.NoCulling }
+
+    // luz de los faros: un cono hacia adelante y un poco hacia abajo (la SpotLight mira a -Z: se gira 180°)
+    SpotLight {
+        position: Qt.vector3d(0, 15, 52)
+        eulerRotation: Qt.vector3d(-10, 180, 0)
+        color: "#fff6e0"
+        brightness: 7 * a.faros
+        coneAngle: 55
+        innerConeAngle: 22
+        constantFade: 1
+        linearFade: 0
+        quadraticFade: 0.45
+        castsShadow: false
+        visible: a.faros > 0.05
+    }
     PrincipledMaterial {
         id: cartel
         baseColorMap: Texture { source: Qt.resolvedUrl("auto/numero" + a.numero + ".png"); generateMipmaps: true; mipFilter: Texture.Linear }
