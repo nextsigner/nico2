@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apuestas · Carrera de autos</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #000; color: #fff; font-family: system-ui, sans-serif; font-weight: 700; font-size: 22px; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 30px; margin: 8px 0 4px; }
+  .estado { font-size: 28px; padding: 14px; border: 3px solid #fff; border-radius: 12px; margin: 12px 0; text-align: center; }
+  .grande { font-size: 56px; }
+  label { display: block; margin: 16px 0 6px; }
+  input { width: 100%; font: inherit; padding: 12px; background: #000; color: #fff; border: 2px solid #fff; border-radius: 10px; }
+  .fila { display: flex; flex-wrap: wrap; gap: 10px; }
+  button { font: inherit; color: #fff; background: #000; border: 2px solid #fff; border-radius: 10px; padding: 12px 16px; cursor: pointer; display: inline-flex; align-items: center; gap: 10px; }
+  button.marcado { border: 5px solid #ffd040; background: #303030; }
+  button:disabled { opacity: .4; cursor: default; }
+  .punto { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; display: inline-block; }
+  #apostar { width: 100%; justify-content: center; font-size: 28px; margin-top: 18px; padding: 16px; }
+  .msg { min-height: 1.4em; margin: 10px 0; color: #ffd040; }
+  ul { list-style: none; padding: 0; margin: 6px 0; }
+  li { padding: 6px 0; border-bottom: 1px solid #333; }
+  .bien { color: #80ff80; } .mal { color: #ffb080; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🏎️ Carrera de autos</h1>
+  <div class="estado" id="estado" role="status" aria-live="polite">Conectando…</div>
+
+  <div id="resultado" class="estado" style="display:none" aria-live="polite"></div>
+
+  <div id="login">
+    <label for="nombre">Tu nombre</label>
+    <div class="fila" style="flex-wrap:nowrap">
+      <input id="nombre" maxlength="20" autocomplete="nickname" placeholder="Ej: Nico" enterkeyhint="done">
+      <button id="entrar">Entrar</button>
+    </div>
+  </div>
+  <div id="logueado" class="estado bien" style="display:none; text-align:left" role="status">
+    ✓ Entraste como <span id="quien"></span>
+    <div style="margin-top:10px"><button id="cambiar">Cambiar nombre</button></div>
+  </div>
+  <div id="fichas" style="margin-top:8px"></div>
+
+  <label>Elegí un auto</label>
+  <div class="fila" id="autos"></div>
+
+  <label>¿Cuántas fichas?</label>
+  <div class="fila" id="montos"></div>
+
+  <button id="apostar">Apostar</button>
+  <div class="msg" id="msg" role="alert"></div>
+
+  <div id="faltan" class="msg"></div>
+  <label>Apuestas de esta carrera</label>
+  <ul id="apuestas"></ul>
+  <p style="font-size:20px">Si tu auto gana, cobrás 5 veces lo que apostaste. Con 0 fichas quedás afuera; el primero que llega a 1000 gana el torneo.</p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let auto = 0, monto = 10, ultimo = null, enviando = false;
+// El nombre solo se manda cuando está confirmado (Entrar, Enter o salir del campo),
+// así la carrera no cuenta como "en línea" nombres a medio escribir.
+let nombreOk = localStorage.getItem("nombre") || "";
+const MONTOS = [10, 20, 50, 100, "todo"];
+let misFichas = 100;
+
+$("nombre").value = nombreOk;
+function mostrarLogin() {
+  const ok = nombreOk !== "";
+  $("login").style.display = ok ? "none" : "block";
+  $("logueado").style.display = ok ? "block" : "none";
+  $("quien").textContent = nombreOk;
+}
+function confirmarNombre() {
+  nombreOk = $("nombre").value.trim().substring(0, 20);
+  localStorage.setItem("nombre", nombreOk);
+  $("msg").textContent = nombreOk ? "Hola " + nombreOk + ", elegí auto y fichas." : "Escribí tu nombre.";
+  mostrarLogin();
+  actualizar();
+}
+$("nombre").addEventListener("keydown", (e) => { if (e.key === "Enter") confirmarNombre(); });
+$("cambiar").onclick = () => {
+  nombreOk = "";
+  localStorage.setItem("nombre", "");
+  mostrarLogin();
+  $("msg").textContent = "";
+  $("nombre").focus();
+  actualizar();
+};
+mostrarLogin();
+$("entrar").onclick = confirmarNombre;
+
+function botonesMontos() {
+  $("montos").innerHTML = "";
+  for (const m of MONTOS) {
+    const b = document.createElement("button");
+    b.textContent = m === "todo" ? "Todo" : m;
+    b.className = m === monto ? "marcado" : "";
+    b.setAttribute("aria-pressed", m === monto);
+    b.onclick = () => { monto = m; botonesMontos(); };
+    $("montos").appendChild(b);
+  }
+}
+botonesMontos();
+
+function botonesAutos(lista, abiertas) {
+  $("autos").innerHTML = "";
+  for (const c of lista) {
+    const b = document.createElement("button");
+    b.innerHTML = `<span class="punto" style="background:${c.color}"></span>${c.numero} ${c.nombre}`;
+    b.className = c.numero === auto ? "marcado" : "";
+    b.setAttribute("aria-pressed", c.numero === auto);
+    b.disabled = !abiertas;
+    b.onclick = () => { auto = c.numero; botonesAutos(lista, abiertas); };
+    $("autos").appendChild(b);
+  }
+}
+
+async function apostar() {
+  if (!nombreOk && $("nombre").value.trim()) confirmarNombre();
+  const nombre = nombreOk;
+  if (!nombre) { $("msg").textContent = "Escribí tu nombre."; return; }
+  if (!auto) { $("msg").textContent = "Elegí un auto."; return; }
+  enviando = true;
+  try {
+    const r = await fetch("/api/apostar", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nombre, auto, monto }) });
+    const d = await r.json();
+    $("msg").textContent = d.mensaje;
+  } catch (e) { $("msg").textContent = "No se pudo conectar con la carrera."; }
+  enviando = false;
+  actualizar();
+}
+$("apostar").onclick = apostar;
+
+async function actualizar() {
+  try {
+    const nombre = encodeURIComponent(nombreOk);
+    const r = await fetch("/api/estado?nombre=" + nombre, { cache: "no-store" });
+    const d = await r.json();
+    pintar(d);
+  } catch (e) {
+    $("estado").textContent = "Sin conexión con la carrera…";
+  }
+}
+
+function pintar(d) {
+  const abiertas = d.estado === "eligiendo";
+  let t;
+  if (d.estado === "eligiendo") t = "Apuestas abiertas";
+  else if (d.estado === "cuenta") t = `<span class="grande">${d.cuenta}</span>`;
+  else if (d.estado === "carrera") t = d.ganador ? `¡Ganó el ${d.ganador}!` : (d.vuelta === d.vueltas ? `¡Última vuelta!<br>` : `Vuelta ${d.vuelta} de ${d.vueltas}<br>`) + d.posiciones.map((n, i) => `${i + 1}º ${n}`).join("&nbsp;&nbsp;");
+  else t = d.ganador ? `Ganó el ${d.ganador}, ${nombreAuto(d, d.ganador)}` + (d.segOtra > 0 ? `<br>Otra carrera en ${d.segOtra} s` : "") : "Terminó";
+  $("estado").innerHTML = t;
+
+  if (JSON.stringify(d.autos) + abiertas !== ultimo) {
+    ultimo = JSON.stringify(d.autos) + abiertas;
+    if (!d.autos.some(c => c.numero === auto)) auto = 0;   // cambiaron los autos de la carrera
+    botonesAutos(d.autos, abiertas);
+  }
+  const yo = d.yo || {};
+  if (yo.fichas !== undefined) misFichas = yo.fichas;
+  $("apostar").disabled = !abiertas || enviando || !!yo.eliminado;
+  $("fichas").textContent = yo.eliminado ? "Te quedaste sin fichas: quedaste afuera de este torneo."
+                         : (yo.fichas !== undefined ? `Tenés ${yo.fichas} fichas · gana el primero que llegue a ${d.meta}` : "Empezás con 100 fichas");
+  $("fichas").className = yo.eliminado ? "mal" : "";
+
+  const res = $("resultado");
+  let html = "";
+  if (d.estado === "fin") {
+    if (yo.resultado) html += yo.resultado.gano ? `<div class="bien">¡Ganaste ${yo.resultado.cambio} fichas!</div>` : `<div class="mal">Perdiste ${-yo.resultado.cambio} fichas</div>`;
+    for (const n of d.perdieron || []) html += `<div class="mal" style="font-size:32px">"${esc(n.toUpperCase())}" PERDIÓ</div>`;
+    if (d.campeon) {
+      html += `<div class="bien" style="font-size:40px">"${esc(d.campeon.toUpperCase())}" GANÓ</div><div style="margin-top:8px">Tabla de posiciones</div><ul>`
+           + d.tabla.map((x, i) => `<li>${i + 1}º ${esc(x.nombre)} — ${x.fichas} fichas</li>`).join("") + "</ul>";
+    }
+  }
+  res.style.display = html ? "block" : "none";
+  res.className = "estado";
+  res.innerHTML = html;
+
+  const f = d.faltanApostar || [];
+  $("faltan").textContent = abiertas && f.length ? "Para largar falta que apueste: " + f.join(", ")
+                          : (abiertas && (d.enLinea || []).length ? "Ya apostaron todos. ¡Puede largar!" : "");
+  $("apuestas").innerHTML = d.apuestas.length ? d.apuestas.map(a =>
+    `<li>${esc(a.nombre)} → ${a.auto} ${nombreAuto(d, a.auto)} (${a.monto})</li>`).join("") : "<li>Todavía nadie apostó</li>";
+}
+function nombreAuto(d, n) { const c = d.autos.find(x => x.numero === n); return c ? c.nombre : ""; }
+function esc(s) { return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+actualizar();
+setInterval(actualizar, 700);
+</script>
+</body>
+</html>
