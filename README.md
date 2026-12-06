@@ -81,14 +81,14 @@ ganador se dicen en el momento.
   muestra el error para copiarlo.
 - **Caballos**: `CarreraCaballos.qml`, `Caballo.qml` (6 partes que galopan), `caballo/`
   (mallas y 10 pelajes, con `herramientas/stl_a_mesh.py` y `herramientas/pelajes.py`),
-  `gradas/publico.xml` (`herramientas/publico.py`), `suelo/` y la página `web/caballos/`.
+  el público y los árboles (`herramientas/publico.py`), `suelo/` y la página `web/caballos/`.
 - **Autos**: `CarreraAutos.qml`, `Auto.qml` (el sedán de Meshy AI: carrocería del color de
   cada auto, vidrios, faros, luces y 4 ruedas que giran; `auto/*.mesh`, hechas con
   `herramientas/stl_auto.py`), la página `web/autos/` y el circuito:
   `herramientas/circuito.py` toma el trazado del Gálvez (puntos marcados a mano sobre el plano,
   con las horquillas un poco abiertas para que entren los 5 carriles), lo alisa y genera
   `circuito.js` (la línea central y el minimapa), `pista/` (asfalto, líneas, pianos, llegada,
-  gradas y techo) y `gradas/publico_autos.xml`. Una vuelta mide unos 830 m a escala del auto.
+  gradas y techo), el público y los árboles. Una vuelta mide unos 830 m a escala del auto.
   El avance de cada auto se mide sobre la línea central, así que ningún carril tiene ventaja.
   Los autos cambian de carril para pasar: si el de adelante los frena buscan un costado, y a
   veces cambian por gusto. Solo cambian si el carril de al lado está libre (nadie al lado ni
@@ -101,6 +101,9 @@ ganador se dicen en el momento.
   camino alisado del circuito (`CX`, `CZ`), así no da tirones en las curvas cerradas.
 - Las dos páginas de apuestas las sirve la propia app con `ServidorHttp` en el puerto 8080
   (`GET /api/estado?nombre=…` y `POST /api/apostar`). Al volver al menú se suelta el puerto.
+- `herramientas/personas.py`: las personas de las gradas (sentadas, con ropa, piel y pelo de
+  colores distintos; algunas con los brazos arriba) y los árboles del fondo (redondos y pinos),
+  en `gente/`, `fondo/` y las tablas `gradas/*_*.xml` y `fondo/*_*.xml`.
 - `herramientas/malla.py`: escribe las mallas `.mesh` (mismo formato que las de los caballos).
 - `musica/*.ogg`: 4 temas originales (`herramientas/musica_galope.py`, `herramientas/canciones.py`),
   `sonidos/disparo.wav` (`herramientas/disparo.py`) y `sonidos/motor.wav` (`herramientas/motor.py`),

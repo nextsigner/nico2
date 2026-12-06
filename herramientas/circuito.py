@@ -184,19 +184,21 @@ esc.append(pared(OF + 4, 0, 168, G0, G1))
 guardar('pista/gradas.mesh', *juntar(esc))
 guardar('pista/techo.mesh', *cinta(h + 40, OF + 10, 160, 20, G0, G1))
 
-# público
+# público: personas sentadas en los 6 escalones, mirando a la pista (ver herramientas/personas.py)
+import personas
+ESCM = 109 / 4.6                  # unidades por metro (el auto mide 109 unidades y 4,6 m)
+personas.generarMallas()
 sv2, xs2, zs2, tx2, tz2, paso2 = muestrear(10)
-random.seed(11); filas = []
+lugares = []
 for k in range(6):
-    o0 = h + 60 + 24 * k; alto = 12 + 16 * k
-    for _ in range(1100):
-        si = random.uniform(G0 + 10, G1 - 10); i = int(round((si % L) / paso2)) % len(sv2)
-        o = random.uniform(o0 + 5, o0 + 19); nx, nz = tz2[i], -tx2[i]
-        px, pz = xs2[i] + nx * o, zs2[i] + nz * o; py = random.uniform(alto + 5, alto + 6.5)
-        sx = random.uniform(0.05, 0.07); sy = random.uniform(0.09, 0.13); sz = random.uniform(0.05, 0.06)
-        col = '#%02x%02x%02x' % tuple(random.randint(0x20, 0xff) for _ in range(3))
-        filas.append(f'<Instance position="{px:.1f} {py:.1f} {pz:.1f}" scale="{sx:.3f} {sy:.3f} {sz:.3f}" color="{col}"/>')
-open('gradas/publico_autos.xml', 'w').write('<?xml version="1.0" encoding="UTF-8"?>\n<InstanceTable>\n' + '\n'.join(filas) + '\n</InstanceTable>\n')
+    o = h + 60 + 24 * k + 15; alto = 12 + 16 * k
+    si = G0 + 12.0
+    while si < G1 - 12:
+        i = int(round((si % L) / paso2)) % len(sv2); nx, nz = tz2[i], -tx2[i]
+        yaw = np.degrees(np.arctan2(-nx, -nz))          # mirando hacia la pista (-normal)
+        lugares.append((xs2[i] + nx * o, alto, zs2[i] + nz * o, yaw))
+        si += 0.55 * ESCM
+info['personas'] = personas.publico(lugares, ESCM, 'gradas/autos', semilla=11)
 
 # torres de luz: al costado, donde no molesten a otra parte del circuito ni a las gradas
 C = np.stack([X, Z], 1); torres = []
@@ -209,6 +211,21 @@ for si in np.arange(600, L, 1100):
 with open('circuito.js', 'a') as fjs:
     fjs.write('// torres de luz (X, Z)\nvar torres = %s\n' % json.dumps(torres))
 info['torres'] = len(torres)
+
+# árboles del fondo: lejos del circuito, de las gradas y de las torres
+random.seed(8); arb = []
+Cs = np.stack([X, Z], 1)
+iG = [int(((v % L) / paso)) % len(X) for v in np.arange(G0 - 150, G1 + 150, 40)]
+G = np.array([Cs[i] + (h + 160) * np.array([TZ[i], -TX[i]]) for i in iG])
+intentos = 0
+while len(arb) < 480 and intentos < 40000:
+    intentos += 1
+    p = np.array([random.uniform(-5200, 5200), random.uniform(-5200, 5200)])
+    if np.min(np.linalg.norm(Cs - p, axis=1)) < 420: continue
+    if np.min(np.linalg.norm(G - p, axis=1)) < 260: continue
+    if torres and min(np.hypot(p[0] - a, p[1] - b) for a, b in torres) < 90: continue
+    if all(np.hypot(p[0] - a, p[1] - b) > 130 for a, b in arb): arb.append((float(p[0]), float(p[1])))
+info['arboles'] = personas.arboles(arb, ESCM, 'fondo/autos', semilla=6)
 
 # ---- texturas ----
 rng = np.random.default_rng(3)

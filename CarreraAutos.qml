@@ -956,12 +956,26 @@ Item {
                 materials: PrincipledMaterial { baseColor: "white"; roughness: 0.6 }
             }
         }
-        // público: 6600 cubitos de colores en los escalones (gradas/publico_autos.xml, generado con
-        // herramientas/circuito.py). FileInstancing los dibuja todos de una sola vez.
-        Model {
-            source: "#Cube"
-            instancing: FileInstancing { source: Qt.resolvedUrl("gradas/publico_autos.xml") }
-            materials: PrincipledMaterial { baseColor: "white"; roughness: 0.8 }
+        // público: personas sentadas mirando la carrera (cuerpo, cabeza y pelo de cada una, con
+        // colores distintos), generadas con herramientas/personas.py. FileInstancing dibuja todas de una vez.
+        Node {
+            Model { source: Qt.resolvedUrl("gente/cuerpo_abajo.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_cuerpos_abajo.xml") }
+                    materials: PrincipledMaterial { baseColor: "white"; roughness: 0.85; cullMode: Material.NoCulling } }
+            Model { source: Qt.resolvedUrl("gente/cuerpo_arriba.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_cuerpos_arriba.xml") }
+                    materials: PrincipledMaterial { baseColor: "white"; roughness: 0.85; cullMode: Material.NoCulling } }
+            Model { source: Qt.resolvedUrl("gente/cabeza.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_cabezas.xml") }
+                    materials: PrincipledMaterial { baseColor: "white"; roughness: 0.6; cullMode: Material.NoCulling } }
+            Model { source: Qt.resolvedUrl("gente/pelo.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_pelos.xml") }
+                    materials: PrincipledMaterial { baseColor: "white"; roughness: 0.9; cullMode: Material.NoCulling } }
+        }
+        // árboles del fondo (tronco y copa redonda o de pino)
+        Node {
+            Model { source: Qt.resolvedUrl("fondo/tronco.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/autos_troncos.xml") }
+                    materials: PrincipledMaterial { baseColor: "white"; roughness: 0.95 } }
+            Model { source: Qt.resolvedUrl("fondo/copa.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/autos_copas.xml") }
+                    materials: PrincipledMaterial { baseColor: "white"; roughness: 0.9; cullMode: Material.NoCulling } }
+            Model { source: Qt.resolvedUrl("fondo/pino.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/autos_pinos.xml") }
+                    materials: PrincipledMaterial { baseColor: "white"; roughness: 0.9; cullMode: Material.NoCulling } }
         }
 
         // los 5 autos de esta carrera
