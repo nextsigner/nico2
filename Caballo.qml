@@ -22,10 +22,10 @@ Node {
     property real brillo: 0          // 0.3 = 30 % más de brillo (se suma la propia textura como luz)
     property bool conJinete: true
 
-    // colores de la chaqueta y el casco del jinete, uno por número
+    // colores del jinete, uno por número: chaqueta y casco, y la banda cruzada y los brazaletes
     readonly property var chaquetas: ["#e02020", "#2050e0", "#20a040", "#f0c000", "#ff60b0",
                                       "#f0f0f0", "#f07010", "#8030c0", "#30c0f0", "#202020"]
-    readonly property var cascos:    ["#ffffff", "#ffd000", "#ffffff", "#2050e0", "#ffffff",
+    readonly property var cascos:    ["#ffffff", "#151515", "#ffffff", "#2050e0", "#ffffff",
                                       "#e02020", "#202020", "#ffd000", "#ffffff", "#f07010"]
 
     // ciclo de 0 a 1
@@ -120,17 +120,18 @@ Node {
         Pata { position: Qt.vector3d(0, 31, -33); nombre: "traIzq"; ang: c.ti; rodilla: Qt.vector3d(0, -14, -6.34) }
         Pata { position: Qt.vector3d(0, 31, -33); nombre: "traDer"; ang: c.td; rodilla: Qt.vector3d(0, -14, -1.34) }
 
-        // jinete agachado sobre la montura (mallas en metros: escala 1 m = 33 unidades).
-        // Se mueve menos que el caballo: compensa parte del hamaque y del sube y baja.
+        // jinete agachado sobre la montura (el de Meshy AI, doblado con herramientas/jinete.py;
+        // mallas en metros: escala 1 m = 33 unidades). Se mueve menos que el caballo: compensa
+        // parte del hamaque y del sube y baja.
         Node {
             visible: c.conJinete
             position: Qt.vector3d(0, 59 - c.subeBaja * 0.5, -4)
             eulerRotation.x: -c.hamaca * 0.7
             scale: Qt.vector3d(33, 33, 33)
-            Model { source: Qt.resolvedUrl("caballo/jinete_chaqueta.mesh"); materials: [chaqueta] }
-            Model { source: Qt.resolvedUrl("caballo/jinete_casco.mesh"); materials: [casco] }
+            Model { source: Qt.resolvedUrl("caballo/jinete_primario.mesh"); materials: [chaqueta] }
+            Model { source: Qt.resolvedUrl("caballo/jinete_secundario.mesh"); materials: [casco] }
             Model { source: Qt.resolvedUrl("caballo/jinete_pantalon.mesh"); materials: [pantalon] }
-            Model { source: Qt.resolvedUrl("caballo/jinete_botas.mesh"); materials: [botas] }
+            Model { source: Qt.resolvedUrl("caballo/jinete_negro.mesh"); materials: [botas] }
             Model { source: Qt.resolvedUrl("caballo/jinete_cara.mesh"); materials: [cara] }
         }
     }

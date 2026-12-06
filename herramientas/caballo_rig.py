@@ -1,9 +1,8 @@
 # Arma el "esqueleto" del caballo a partir de las mallas de caballo/ (hechas con stl_a_mesh.py):
 #   - parte cada pata en dos (arriba y abajo de la rodilla / el corvejón) para que se doble
 #   - separa la cola del cuerpo para que se mueva
-#   - hace el jinete (casco, cara, chaqueta, pantalón y botas) con las primitivas de personas.py
 # Las mallas originales quedan como están; escribe caballo/<pata>_arriba.mesh, <pata>_abajo.mesh,
-# caballo/cuerpo_rig.mesh, caballo/cola.mesh y caballo/jinete_*.mesh, e imprime los pivotes.
+# caballo/cuerpo_rig.mesh, caballo/cola.mesh y caballo/cabeza_rig.mesh, e imprime los pivotes.
 # Uso (desde la raíz del repo): python3 herramientas/caballo_rig.py
 import numpy as np, struct, sys, os, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -56,25 +55,5 @@ v2, G2 = sub(vb, F, rel, PCAB)
 escribir('caballo/cabeza_rig.mesh', np.vstack([vc, v2]), np.vstack([Fc, G2 + len(vc)]))
 info['cabeza'] = {'pivote': PCAB.tolist(), 'relleno_triangulos': int(rel.sum())}
 
-# ---- jinete agachado (en metros, mirando a +Z; la cadera en el origen, sobre la montura) ----
-def gm(ruta, partes):
-    P_, F_ = pe.juntar(partes); guardar(ruta, P_, normales(P_, F_), np.zeros((len(P_), 2)), F_)
-torso = pe.cilindro((0, 0.02, -0.02), (0, 0.30, 0.38), 0.13, 0.17, 12)          # inclinado hacia adelante
-torso = (torso[0] * [1.15, 1, 1], torso[1])
-hombros = pe.esfera((0, 0.30, 0.36), 0.17, 12, 6, (1.15, 0.6, 0.7))
-brazos = []
-for s in (-1, 1):
-    brazos.append(pe.cilindro((s * 0.17, 0.30, 0.36), (s * 0.12, 0.10, 0.52), 0.05, 0.045, 8))
-    brazos.append(pe.cilindro((s * 0.12, 0.10, 0.52), (s * 0.06, 0.12, 0.70), 0.045, 0.04, 8))
-gm('caballo/jinete_chaqueta.mesh', [torso, hombros] + brazos)
-piernas = []
-for s in (-1, 1):
-    piernas.append(pe.cilindro((s * 0.12, 0.02, 0.0), (s * 0.36, -0.04, 0.36), 0.075, 0.06, 8))   # muslo hacia adelante y afuera
-    piernas.append(pe.cilindro((s * 0.36, -0.04, 0.36), (s * 0.38, -0.36, 0.22), 0.055, 0.045, 8)) # pierna (estribo corto)
-gm('caballo/jinete_pantalon.mesh', piernas)
-botas = [pe.caja((s * 0.38, -0.41, 0.25), (0.08, 0.12, 0.2)) for s in (-1, 1)]
-gm('caballo/jinete_botas.mesh', botas)
-gm('caballo/jinete_cara.mesh', [pe.esfera((0, 0.42, 0.52), 0.1, 12, 8, (0.85, 1.0, 1.0)), pe.cilindro((0, 0.33, 0.45), (0, 0.40, 0.50), 0.045, 0.045, 8)])
-gm('caballo/jinete_casco.mesh', [pe.esfera((0, 0.45, 0.51), 0.115, 12, 6, (0.9, 1.0, 1.05), media=True),
-                                 pe.caja((0, 0.44, 0.63), (0.12, 0.015, 0.06))])
+# (el jinete sale del STL de Meshy AI: ver herramientas/jinete.py)
 print(json.dumps(info, indent=1))
