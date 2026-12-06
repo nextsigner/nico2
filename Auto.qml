@@ -32,7 +32,7 @@ Node {
         position: Qt.vector3d(0, 15, 52)
         eulerRotation: Qt.vector3d(-10, 180, 0)
         color: "#fff6e0"
-        brightness: 7 * a.faros
+        brightness: 10.5 * a.faros
         coneAngle: 55
         innerConeAngle: 22
         constantFade: 1

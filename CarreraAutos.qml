@@ -1099,8 +1099,6 @@ Item {
                 z: q.z
                 eulerRotation.y: q.yaw
                 giro: r.giros[index]
-                // el que va primero brilla un 30 % más
-                brillo: (r.estado === "carrera" || r.estado === "fin") && r.posiciones[0] === r.enCarrera[index] ? 0.3 : 0
             }
         }
     }

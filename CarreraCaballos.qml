@@ -46,7 +46,7 @@ Item {
         let a = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
         for (let i = a.length - 1; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); let t = a[i]; a[i] = a[j]; a[j] = t }
         enCarrera = a.slice(0, 5)
-        cielo = Math.floor(Math.random() * 4)       // día, atardecer, noche o nublado, al azar
+        cielo = 0                                   // caballos: siempre de día
     }
 
     property string estado: "eligiendo"         // eligiendo, cuenta, carrera, fin
@@ -914,8 +914,6 @@ Item {
                 intensidad: Math.min(1, r.vs[index] / 143)
                 // trote cuando va despacio (al largar y después de la llegada), galope cuando va rápido
                 marcha: Math.max(0, Math.min(1, (r.vs[index] / r.velBase - 0.35) / 0.3))
-                // el que va primero brilla un 30 % más
-                brillo: (r.estado === "carrera" || r.estado === "fin") && r.posiciones[0] === r.enCarrera[index] ? 0.3 : 0
             }
         }
         // polvo de los cascos (si el módulo de partículas no está, no se carga y no pasa nada)

@@ -64,7 +64,7 @@ Los botones funcionan con TalkBack.
 
 ### En las dos carreras
 
-- **Cielo al azar** en cada carrera: día, atardecer, noche o nublado (`Cielo.qml`,
+- **Cielo**: en autos, al azar en cada carrera (día, atardecer, noche o nublado); en caballos, siempre de día (`Cielo.qml`,
   `herramientas/cielo.py`), con la luz y las **sombras** que corresponden.
 - **Cámaras especiales**: en autos, una vez por carrera (al terminar la primera vuelta), 5 s a
   bordo del que va último (se ven todos adelante); en caballos, a los 10 s, 3 s desde arriba.
