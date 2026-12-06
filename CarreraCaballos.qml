@@ -570,6 +570,20 @@ Item {
         running: r.estado === "carrera"
         onTriggered: r.paso(Math.min(frameTime, 0.05))
     }
+    // después de la llegada los caballos terminan de frenar al paso, hasta quedar quietos
+    FrameAnimation {
+        running: r.estado === "fin" && Math.max.apply(null, r.vs) > 0.5
+        onTriggered: {
+            let dt = Math.min(frameTime, 0.05), z = r.zs.slice(), v = r.vs.slice(), f = r.fases.slice()
+            for (let i = 0; i < 5; i++) {
+                v[i] *= Math.exp(-dt * 0.9)
+                if (v[i] < 0.5) v[i] = 0
+                z[i] += v[i] * dt
+                f[i] += dt * (v[i] / r.velBase) * 2 * Math.PI * 2.08
+            }
+            r.zs = z; r.vs = v; r.fases = f
+        }
+    }
     // al terminar: la cámara va (en 1 segundo, suave) a enfocar al caballo ganador
     FrameAnimation {
         running: r.estado === "fin" && r.camFoco < 0.999
@@ -794,9 +808,16 @@ Item {
                 z: r.zs[index]
                 fase: r.fases[index]
                 intensidad: Math.min(1, r.vs[index] / 143)
+                // trote cuando va despacio (al largar y después de la llegada), galope cuando va rápido
+                marcha: Math.max(0, Math.min(1, (r.vs[index] / r.velBase - 0.35) / 0.3))
                 // el que va primero brilla un 30 % más
                 brillo: (r.estado === "carrera" || r.estado === "fin") && r.posiciones[0] === r.enCarrera[index] ? 0.3 : 0
             }
+        }
+        // polvo de los cascos (si el módulo de partículas no está, no se carga y no pasa nada)
+        Loader3D {
+            source: Qt.resolvedUrl("PolvoCaballos.qml")
+            onLoaded: item.carrera = r
         }
     }
 

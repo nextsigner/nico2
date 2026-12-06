@@ -1,18 +1,63 @@
 import QtQuick
 import QtQuick3D
 
-// Un caballo de la carrera. Mira hacia +Z.
-// numero (1..5) elige la textura (pelaje y número del paño).
-// fase: ciclo del galope en radianes. intensidad: 0 quieto .. 1 galope pleno.
+// Un caballo de la carrera, con su jinete. Mira hacia +Z.
+// numero (1..10) elige la textura (pelaje y número del paño) y los colores del jinete.
+// fase: ciclo del tranco en radianes (avanza con lo que recorre el caballo, así los cascos no patinan).
+// intensidad: 0 quieto .. 1 en movimiento pleno.
+// marcha: 0 trote .. 1 galope (pasa de una a otra según la velocidad).
+//
+// Esqueleto (ver herramientas/caballo_rig.py): cuerpo, cuello y cabeza, cola, y cada pata en dos
+// partes (arriba y abajo de la rodilla o el corvejón).
+// Galope de 4 tiempos: trasera izquierda, trasera derecha, delantera izquierda, delantera derecha
+// y después un momento con las 4 patas en el aire. Mientras la pata está apoyada va derecha y se
+// mueve hacia atrás a la par del suelo; en el aire se dobla y vuelve rápido hacia adelante.
 Node {
     id: c
     property int numero: 1
     property real fase: 0
     property real intensidad: 0
+    property real marcha: 1
     property bool voltearTextura: false
     property real brillo: 0          // 0.3 = 30 % más de brillo (se suma la propia textura como luz)
+    property bool conJinete: true
 
-    function pata(desfase, amplitud) { return amplitud * Math.sin(fase + desfase) * intensidad }
+    // colores de la chaqueta y el casco del jinete, uno por número
+    readonly property var chaquetas: ["#e02020", "#2050e0", "#20a040", "#f0c000", "#ff60b0",
+                                      "#f0f0f0", "#f07010", "#8030c0", "#30c0f0", "#202020"]
+    readonly property var cascos:    ["#ffffff", "#ffd000", "#ffffff", "#2050e0", "#ffffff",
+                                      "#e02020", "#202020", "#ffd000", "#ffffff", "#f07010"]
+
+    // ciclo de 0 a 1
+    readonly property real ciclo: { let u = fase / (2 * Math.PI); return u - Math.floor(u) }
+    function mezcla(a, b) { return a + (b - a) * marcha }
+    // ángulos de una pata: desfase del apoyo (trote y galope), cuánto va adelante y atrás (grados)
+    // y cuánto dobla la rodilla en el aire. Devuelve [cadera, rodilla] (cadera positiva = adelante).
+    function pata(offTrote, offGalope, adelante, atras, flex) {
+        let duty = mezcla(0.45, 0.30)                      // parte del ciclo con el casco apoyado
+        let t = ciclo - mezcla(offTrote, offGalope); t -= Math.floor(t)
+        let cad, rod
+        if (t < duty) {                                     // apoyada: derecha, de adelante hacia atrás
+            let u = t / duty
+            cad = adelante + (-atras - adelante) * u
+            rod = 5 * Math.sin(Math.PI * u)
+        } else {                                            // en el aire: se dobla y vuelve adelante
+            let u = (t - duty) / (1 - duty)
+            cad = -atras + (adelante + atras) * (0.5 - 0.5 * Math.cos(Math.PI * u))
+            rod = flex * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.15)), 1.3)
+        }
+        return [cad * intensidad, rod * intensidad]
+    }
+    // 4 tiempos: TI 0, TD 0,10, DI 0,22, DD 0,32 (galope); trote: diagonales juntas
+    readonly property var di: pata(0.0, 0.22, 30, 26, 75)
+    readonly property var dd: pata(0.5, 0.32, 30, 26, 75)
+    readonly property var ti: pata(0.5, 0.00, 24, 28, 55)
+    readonly property var td: pata(0.0, 0.10, 24, 28, 55)
+    // galope: el cuerpo sube cuando las 4 patas están en el aire (del 0,6 al 1 del ciclo)
+    readonly property real vuelo: { let u = (ciclo - 0.6) / 0.4; return u > 0 && u < 1 ? Math.sin(Math.PI * u) : 0 }
+    readonly property real subeBaja: intensidad * mezcla(1.0 * Math.abs(Math.sin(2 * Math.PI * ciclo)), 2.4 * vuelo)
+    // se hamaca: baja la cabeza al apoyar las manos y la levanta al empujar con las traseras
+    readonly property real hamaca: intensidad * mezcla(0.8 * Math.sin(4 * Math.PI * ciclo), 3.5 * Math.sin(2 * Math.PI * (ciclo - 0.05)))
 
     Texture {
         id: texPelo
@@ -30,37 +75,62 @@ Node {
         metalness: 0
         cullMode: Material.NoCulling
     }
+    PrincipledMaterial { id: chaqueta; baseColor: c.chaquetas[(c.numero - 1) % 10]; roughness: 0.5; cullMode: Material.NoCulling }
+    PrincipledMaterial { id: casco; baseColor: c.cascos[(c.numero - 1) % 10]; roughness: 0.35; cullMode: Material.NoCulling }
+    PrincipledMaterial { id: pantalon; baseColor: "#f2f2ee"; roughness: 0.7; cullMode: Material.NoCulling }
+    PrincipledMaterial { id: botas; baseColor: "#1a1a1a"; roughness: 0.4; cullMode: Material.NoCulling }
+    PrincipledMaterial { id: cara; baseColor: "#e0b090"; roughness: 0.6; cullMode: Material.NoCulling }
+
+    // una pata: cadera (arriba) y rodilla (abajo)
+    component Pata: Node {
+        property string nombre
+        property var ang: [0, 0]
+        property vector3d rodilla
+        eulerRotation.x: -ang[0]
+        Model { source: Qt.resolvedUrl("caballo/" + nombre + "_arriba.mesh"); materials: [pelo] }
+        Node {
+            position: rodilla
+            eulerRotation.x: ang[1]
+            Model { source: Qt.resolvedUrl("caballo/" + nombre + "_abajo.mesh"); materials: [pelo] }
+        }
+    }
 
     Node {
-        // sube y baja con cada tranco, y se hamaca un poco
-        y: 1.6 * Math.abs(Math.sin(c.fase)) * c.intensidad
-        eulerRotation.x: 2.5 * Math.sin(c.fase + 1.2) * c.intensidad
+        // sube en el momento en el aire del galope y se hamaca adelante-atrás
+        y: c.subeBaja
+        eulerRotation.x: c.hamaca
 
-        Model { source: Qt.resolvedUrl("caballo/cuerpo.mesh"); materials: [pelo] }
+        Model { source: Qt.resolvedUrl("caballo/cuerpo_rig.mesh"); materials: [pelo] }
+        // cuello y cabeza: acompañan el tranco (al revés que el cuerpo, como un contrapeso)
         Node {
             position: Qt.vector3d(0, 52, 22)
-            eulerRotation.x: 6 * Math.sin(c.fase + 2.0) * c.intensidad
+            eulerRotation.x: -c.hamaca * 1.6 + c.intensidad * c.mezcla(1.5 * Math.sin(4 * Math.PI * c.ciclo), 5 * Math.sin(2 * Math.PI * (c.ciclo - 0.25)))
             Model { source: Qt.resolvedUrl("caballo/cabeza.mesh"); materials: [pelo] }
         }
+        // cola: se levanta un poco al galopar y ondea
         Node {
-            position: Qt.vector3d(0, 31, 10)
-            eulerRotation.x: c.pata(2.4, 28)
-            Model { source: Qt.resolvedUrl("caballo/delIzq.mesh"); materials: [pelo] }
+            position: Qt.vector3d(0, 46.5, -46.5)
+            eulerRotation.x: c.intensidad * (c.mezcla(3, 8) + 5 * Math.sin(2 * Math.PI * (c.ciclo - 0.45)))
+            eulerRotation.z: c.intensidad * 6 * Math.sin(2 * Math.PI * c.ciclo + 1)
+            Model { source: Qt.resolvedUrl("caballo/cola.mesh"); materials: [pelo] }
         }
+        Pata { position: Qt.vector3d(0, 31, 10); nombre: "delIzq"; ang: c.di; rodilla: Qt.vector3d(0, -17, -0.33) }
+        Pata { position: Qt.vector3d(0, 31, 10); nombre: "delDer"; ang: c.dd; rodilla: Qt.vector3d(0, -17, -3.0) }
+        Pata { position: Qt.vector3d(0, 31, -33); nombre: "traIzq"; ang: c.ti; rodilla: Qt.vector3d(0, -14, -6.34) }
+        Pata { position: Qt.vector3d(0, 31, -33); nombre: "traDer"; ang: c.td; rodilla: Qt.vector3d(0, -14, -1.34) }
+
+        // jinete agachado sobre la montura (mallas en metros: escala 1 m = 33 unidades).
+        // Se mueve menos que el caballo: compensa parte del hamaque y del sube y baja.
         Node {
-            position: Qt.vector3d(0, 31, 10)
-            eulerRotation.x: c.pata(3.0, 28)
-            Model { source: Qt.resolvedUrl("caballo/delDer.mesh"); materials: [pelo] }
-        }
-        Node {
-            position: Qt.vector3d(0, 31, -33)
-            eulerRotation.x: c.pata(0.0, 24)
-            Model { source: Qt.resolvedUrl("caballo/traIzq.mesh"); materials: [pelo] }
-        }
-        Node {
-            position: Qt.vector3d(0, 31, -33)
-            eulerRotation.x: c.pata(0.6, 24)
-            Model { source: Qt.resolvedUrl("caballo/traDer.mesh"); materials: [pelo] }
+            visible: c.conJinete
+            position: Qt.vector3d(0, 59 - c.subeBaja * 0.5, -4)
+            eulerRotation.x: -c.hamaca * 0.7
+            scale: Qt.vector3d(33, 33, 33)
+            Model { source: Qt.resolvedUrl("caballo/jinete_chaqueta.mesh"); materials: [chaqueta] }
+            Model { source: Qt.resolvedUrl("caballo/jinete_casco.mesh"); materials: [casco] }
+            Model { source: Qt.resolvedUrl("caballo/jinete_pantalon.mesh"); materials: [pantalon] }
+            Model { source: Qt.resolvedUrl("caballo/jinete_botas.mesh"); materials: [botas] }
+            Model { source: Qt.resolvedUrl("caballo/jinete_cara.mesh"); materials: [cara] }
         }
     }
 }

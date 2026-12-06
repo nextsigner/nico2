@@ -79,8 +79,14 @@ ganador se dicen en el momento.
 
 - `main.qml`: el menú (¿caballos o autos?) y la carga del juego elegido; si algo falla,
   muestra el error para copiarlo.
-- **Caballos**: `CarreraCaballos.qml`, `Caballo.qml` (6 partes que galopan), `caballo/`
-  (mallas y 10 pelajes, con `herramientas/stl_a_mesh.py` y `herramientas/pelajes.py`),
+- **Caballos**: `CarreraCaballos.qml`, `Caballo.qml`, `caballo/` (mallas y 10 pelajes, con
+  `herramientas/stl_a_mesh.py` y `herramientas/pelajes.py`). `herramientas/caballo_rig.py` parte
+  cada pata en dos (rodilla y corvejón), separa la cola y hace el jinete. El galope es de 4 tiempos
+  con un momento en el aire; al ir despacio (largada y después de la llegada) trotan. Las patas
+  avanzan según lo que recorre cada caballo, así los cascos no patinan. El cuerpo se hamaca, el
+  cuello hace de contrapeso, la cola ondea y los cascos levantan polvo (`PolvoCaballos.qml`,
+  partículas de Qt: si Runik no trae ese módulo, la carrera anda igual sin polvo). Cada jinete
+  tiene chaqueta y casco de colores según el número.
   el público y los árboles (`herramientas/publico.py`), `suelo/` y la página `web/caballos/`.
 - **Autos**: `CarreraAutos.qml`, `Auto.qml` (el sedán de Meshy AI: carrocería del color de
   cada auto, vidrios, faros, luces y 4 ruedas que giran; `auto/*.mesh`, hechas con
