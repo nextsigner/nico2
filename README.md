@@ -24,7 +24,7 @@ En Runik abrí `https://github.com/nextsigner/nico2`.
 4. Durante la carrera un cuadro abajo muestra las apuestas y en qué puesto va cada uno.
    En la de autos, arriba se ve en qué vuelta va el puntero (se anuncia cada vuelta y la
    **última vuelta**) y a la derecha hay un mapa del circuito con los 5 autos.
-   Los últimos 2 segundos van en cámara lenta (0,4x) y la cámara se pone horizontal sobre
+   Al final hay cámara lenta (0,4x): los últimos 2 segundos en caballos y el último en autos, y la cámara se pone horizontal sobre
    la línea de llegada.
 5. Al terminar aparece el orden de llegada y cuánto ganó o perdió cada uno.
    La cámara enfoca al ganador y el cuadro de resultados queda a la derecha.
