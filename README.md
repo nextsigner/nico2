@@ -6,7 +6,7 @@ con las mismas reglas de apuestas y torneo. Al iniciar pregunta cuál jugar:
 - **🐎 Carrera de caballos** (la de [Nico](https://github.com/nextsigner/Nico)): de 10 caballos
   corren 5 en una pista recta de 1700 m. Dura 25 segundos.
 - **🏎 Carrera de autos**: de 10 autos corren 5 en un circuito con la forma del
-  **Autódromo Óscar y Juan Gálvez**, a 10 vueltas. Dura unos 75 segundos.
+  **Autódromo Óscar y Juan Gálvez**, a 5 vueltas. Dura unos 55 segundos.
 
 En las dos gana uno al azar. El botón **☰ Menú** (abajo, con las apuestas abiertas) vuelve a
 la pantalla de elegir.
