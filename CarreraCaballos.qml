@@ -113,11 +113,11 @@ Item {
     property bool camaraMeta: false              // últimos 2 s: cámara horizontal en la meta
     property real camK: 0                        // 0 = sigue al grupo, 1 = en la meta
     property real camFoco: 0                     // 0 = como estaba, 1 = enfocando al ganador (al terminar)
-    // cámara a bordo (sobre el que va primero, por unos segundos)
-    property bool bordo: false
-    property real bordoT: 0
-    property int bordoCarril: 0
-    property real camBordo: 0
+    // vista desde arriba: una sola vez, a los 10 s de carrera, durante 4 s
+    property bool arriba: false
+    property bool arribaHecha: false
+    property real arribaT: 0
+    property real camArriba: 0
     property bool musicaOn: true
     readonly property var canciones: ["musica/galope.ogg", "musica/cabalgata.ogg", "musica/persecucion.ogg", "musica/fanfarria.ogg"]
     property int cancion: 0
@@ -411,7 +411,7 @@ Item {
         llego = [false, false, false, false, false]
         ranking = ""
         metrosFaltan = largo * metrosPorUnidad
-        camZ = 0; camDist = camMin; bordo = false; bordoT = 0; camBordo = 0
+        camZ = 0; camDist = camMin; arriba = false; arribaHecha = false; arribaT = 0; camArriba = 0
         camaraMeta = false; camK = 0; camFoco = 0
         tCarrera = 0; kVel = 1; escalaTiempo = 1; tGanador = -1
         estado = "eligiendo"
@@ -541,12 +541,10 @@ Item {
             if ((largo - (z[li] + 50)) / Math.max(v[li] * kVel, 1) < 2) camaraMeta = true
         }
         camK += ((camaraMeta ? 1 : 0) - camK) * Math.min(1, dtReal * 5)
-        // cámara a bordo: cada tanto (unos 4,5 s cada 11 s) se pone sobre el que va primero
-        bordoT += dtReal
-        if (!bordo && bordoT > 11 && !camaraMeta && tCarrera > 4 && orden.length === 0) {
-            bordo = true; bordoT = 0; bordoCarril = idx[0]
-        } else if (bordo && (bordoT > 4.5 || camaraMeta || orden.length > 0)) { bordo = false; bordoT = 0 }
-        camBordo += ((bordo ? 1 : 0) - camBordo) * Math.min(1, dtReal * 2.2)
+        // vista desde arriba a mitad de carrera (una sola vez)
+        if (!arribaHecha && tCarrera >= 10 && !camaraMeta) { arriba = true; arribaHecha = true; arribaT = 0 }
+        if (arriba) { arribaT += dtReal; if (arribaT > 4 || camaraMeta) arriba = false }
+        camArriba += ((arriba ? 1 : 0) - camArriba) * Math.min(1, dtReal * 1.6)
 
         // fin: todos llegaron y frenaron bastante
         if (orden.length === 5 && Math.max.apply(null, v) < 25) estado = "fin"
@@ -659,13 +657,14 @@ Item {
             readonly property vector3d foco: Qt.vector3d(r.carril(carrilGanador) - 0.7514 * distFoco,
                                                          35 + 0.4509 * distFoco,
                                                          r.zs[carrilGanador] + 85 + 0.4809 * distFoco)
-            // a bordo: arriba del cuello del caballo que va primero, mirando hacia adelante
-            readonly property vector3d aBordo: Qt.vector3d(r.carril(r.bordoCarril), 84, r.zs[r.bordoCarril] + 26)
+            // desde arriba: alto sobre el grupo, mirando casi derecho hacia abajo (corren de izquierda a derecha)
+            readonly property real suave: r.camArriba * r.camArriba * (3 - 2 * r.camArriba)
+            readonly property vector3d desdeArriba: Qt.vector3d(-40, 380 + r.camDist * 1.3, r.camZ + 30)
             readonly property vector3d base0: seguir.times(1 - r.camK).plus(meta.times(r.camK))
-            readonly property vector3d base: base0.times(1 - r.camBordo).plus(aBordo.times(r.camBordo))
+            readonly property vector3d base: base0.times(1 - suave).plus(desdeArriba.times(suave))
             position: base.times(1 - r.camFoco).plus(foco.times(r.camFoco))
-            eulerRotation.y: ((-72.9 - 17.1 * r.camK) * (1 - r.camBordo) + (-180) * r.camBordo) * (1 - r.camFoco) + (-57.4) * r.camFoco
-            eulerRotation.x: ((-36.3 * (1 - r.camK)) * (1 - r.camBordo) + (-9) * r.camBordo) * (1 - r.camFoco) + (-26.8) * r.camFoco
+            eulerRotation.y: ((-72.9 - 17.1 * r.camK) * (1 - suave) + (-90) * suave) * (1 - r.camFoco) + (-57.4) * r.camFoco
+            eulerRotation.x: ((-36.3 * (1 - r.camK)) * (1 - suave) + (-82) * suave) * (1 - r.camFoco) + (-26.8) * r.camFoco
             fieldOfViewOrientation: r.width < r.height ? PerspectiveCamera.Horizontal : PerspectiveCamera.Vertical
             fieldOfView: r.width < r.height ? 62 : 45
             clipNear: 5

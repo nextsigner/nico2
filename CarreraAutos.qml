@@ -126,11 +126,13 @@ Item {
     readonly property real segMeta: 1            // segundos reales antes de la llegada en que la cámara va a la meta
     property real camK: 0                        // 0 = sigue al grupo, 1 = en la meta
     property real camFoco: 0                     // 0 = como estaba, 1 = enfocando al ganador (al terminar)
-    // cámara a bordo (sobre el que va primero, por unos segundos)
+    // cámara a bordo (sobre el que va último, por unos segundos: se ve a todos adelante)
     property bool bordo: false
     property real bordoT: 0
     property int bordoCarril: 0
     property real camBordo: 0
+    property var bordoVista: null
+    property var camSuave: null                  // la vista final, suavizada (sin tirones)
     property real camX: 0
     property real camY: 0
     property real camZ: 0
@@ -250,21 +252,29 @@ Item {
     }
     // a bordo: arriba del techo del auto, mirando hacia adelante por la pista
     function vistaBordo(i) {
-        let q = posAuto(i, ss[i]), p = punto(ss[i] + 260)
-        return vistaHacia(q.x - q.tx * 12, 46, q.z - q.tz * 12, p.x + p.tz * desvios[i], 18, p.z - p.tx * desvios[i])
+        let q = posAuto(i, ss[i]), p = puntoCam(ss[i] + 320)
+        return vistaHacia(q.x - q.tx * 12, 48, q.z - q.tz * 12, p.x, 18, p.z)
     }
-    function mezclar(a, b, k) {
-        let dy = ((b.yaw - a.yaw) % 360 + 540) % 360 - 180      // por el lado más corto
+    // mezcla dos vistas. El giro va por el lado más corto, salvo con lineal = true (para la
+    // cámara a bordo, que ya viene "desenrollada" y así nunca da media vuelta de golpe)
+    function mezclar(a, b, k, lineal) {
+        let dy = lineal ? b.yaw - a.yaw : ((b.yaw - a.yaw) % 360 + 540) % 360 - 180
         return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k,
                  yaw: a.yaw + dy * k, pitch: a.pitch + (b.pitch - a.pitch) * k }
     }
+    function girarCerca(yaw, ref) { return ref + ((yaw - ref) % 360 + 540) % 360 - 180 }
+
     // antes de largar, si cambia el tamaño (se gira el celular), la cámara se acomoda
     onCamMinChanged: if (estado === "eligiendo" || estado === "cuenta") { camDist = camMin; aplicarCamara() }
-    function aplicarCamara() {
+    function aplicarCamara(dt) {
         let v = vistaSeguir(camS, camDist)
-        if (camBordo > 0.001) v = mezclar(v, vistaBordo(bordoCarril), camBordo)
+        let kb = camBordo * camBordo * (3 - 2 * camBordo)          // entra y sale suave
+        if (kb > 0.001 && bordoVista) v = mezclar(v, bordoVista, kb, true)
         v = mezclar(v, vistaMeta(), camK)
         if (camFoco > 0 && orden.length > 0) v = mezclar(v, vistaFoco(orden[0]), camFoco)
+        // último filtro: la cámara nunca salta (sigue a la vista calculada con un poquito de demora)
+        if (dt !== undefined && camSuave) v = mezclar(camSuave, v, Math.min(1, dt * 7))
+        camSuave = v
         camX = v.x; camY = v.y; camZ = v.z; camYaw = v.yaw; camPitch = v.pitch
     }
 
@@ -558,7 +568,7 @@ Item {
         llego = [false, false, false, false, false]
         ranking = ""
         metrosFaltan = largo * metrosPorUnidad
-        camS = 0; camDist = camMin; bordo = false; bordoT = 0; camBordo = 0
+        camS = 0; camDist = camMin; bordo = false; bordoT = 0; camBordo = 0; bordoVista = null; camSuave = null
         camaraMeta = false; camK = 0; camFoco = 0
         tCarrera = 0; kVel = 1; escalaTiempo = 1; tGanador = -1
         aplicarCamara()
@@ -793,13 +803,24 @@ Item {
         }
         // pasa despacio (más o menos en un segundo)
         camK += ((camaraMeta ? 1 : 0) - camK) * Math.min(1, dtReal * 2.6)
-        // cámara a bordo: cada tanto (unos 4,5 s cada 11 s) se pone sobre el que va primero
+        // cámara a bordo: cada tanto (unos 5 s cada 12 s) se pone sobre el que va último
         bordoT += dtReal
-        if (!bordo && bordoT > 11 && !camaraMeta && tCarrera > 4 && orden.length === 0) {
-            bordo = true; bordoT = 0; bordoCarril = idx[0]
-        } else if (bordo && (bordoT > 4.5 || camaraMeta || orden.length > 0)) { bordo = false; bordoT = 0 }
-        camBordo += ((bordo ? 1 : 0) - camBordo) * Math.min(1, dtReal * 2.2)
-        aplicarCamara()
+        // (solo cuando el último va más o menos para el mismo lado que mira la cámara: así no gira tanto)
+        let giroBordo = 999
+        if (!bordo && bordoT > 12) { let ys = vistaSeguir(camS, camDist).yaw; giroBordo = Math.abs(girarCerca(vistaBordo(idx[4]).yaw, ys) - ys) }
+        if (!bordo && bordoT > 12 && giroBordo < 75 && !camaraMeta && tCarrera > 4 && orden.length === 0) {
+            bordo = true; bordoT = 0; bordoCarril = idx[4]; bordoVista = null
+        } else if (bordo && (bordoT > 5 || camaraMeta || orden.length > 0)) { bordo = false; bordoT = 0 }
+        camBordo += ((bordo ? 1 : 0) - camBordo) * Math.min(1, dtReal * 1.2)
+        // la vista a bordo también se suaviza (si no, en las curvas cerradas gira de golpe)
+        if (bordo || camBordo > 0.001) {
+            let vb = vistaBordo(bordoCarril)
+            // el giro se "desenrolla": al empezar, cerca del de la cámara que sigue al grupo; después,
+            // siempre cerca del anterior (así nunca salta de 179° a -179°)
+            vb.yaw = girarCerca(vb.yaw, bordoVista ? bordoVista.yaw : vistaSeguir(camS, camDist).yaw)
+            bordoVista = bordoVista ? mezclar(bordoVista, vb, Math.min(1, dtReal * 3), true) : vb
+        }
+        aplicarCamara(dtReal)
 
         // fin: todos llegaron y frenaron bastante
         if (orden.length === 5 && Math.max.apply(null, v) < velBase * 0.13) estado = "fin"
@@ -866,7 +887,7 @@ Item {
     // al terminar: la cámara va (en 1 segundo, suave) a enfocar al auto ganador
     FrameAnimation {
         running: r.estado === "fin" && r.camFoco < 0.999
-        onTriggered: { r.camFoco += (1 - r.camFoco) * Math.min(1, Math.min(frameTime, 0.05) * 3); r.aplicarCamara() }
+        onTriggered: { r.camFoco += (1 - r.camFoco) * Math.min(1, Math.min(frameTime, 0.05) * 3); r.aplicarCamara(Math.min(frameTime, 0.05)) }
     }
 
     // ---------- Escena 3D ----------

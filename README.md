@@ -66,7 +66,8 @@ Los botones funcionan con TalkBack.
 
 - **Cielo al azar** en cada carrera: día, atardecer, noche o nublado (`Cielo.qml`,
   `herramientas/cielo.py`), con la luz y las **sombras** que corresponden.
-- **Cámara a bordo**: cada tanto, unos segundos sobre el que va primero.
+- **Cámaras especiales**: en autos, cada tanto unos segundos a bordo del que va último (se ven
+  todos adelante); en caballos, una vez a mitad de carrera, vista desde arriba.
 - **Historial** de los últimos ganadores (de esta sesión): arriba en el celular y en la web,
   con cuántas veces ganó cada uno y cuánto pagó.
 - Caballos: **gateras** que se abren con un golpe metálico y campana, y **terrones** de tierra
