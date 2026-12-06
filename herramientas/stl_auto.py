@@ -47,16 +47,16 @@ def exportar(nombre, T, celda):
     info[nombre] = {'vertices': len(pos), 'triangulos': len(F), 'kb': kb,
                     'min': [round(v, 1) for v in pos.min(0)], 'max': [round(v, 1) for v in pos.max(0)]}
 
-exportar('carroceria', aQt(V[carro]), 0.9 * k)
-exportar('vidrios', aQt(V[vid]), 1.1 * k)
-exportar('faros', aQt(V[faro]), 0.6 * k)
-exportar('luces', aQt(V[luz]), 0.6 * k)
+exportar('carroceria', aQt(V[carro]), 2.1 * k)
+exportar('vidrios', aQt(V[vid]), 1.8 * k)
+exportar('faros', aQt(V[faro]), 1.0 * k)
+exportar('luces', aQt(V[luz]), 1.0 * k)
 # una rueda (la delantera del lado y > 0), centrada en su eje
 sel = (cual == 0) & (y > 0)
 W = V[sel] - np.array([ejes[0], 0, ZC])
 r = np.hypot(c[sel, 0] - ejes[0], c[sel, 2] - ZC)
-exportar('llanta', aQt(W[r < RLL]), 1.0 * k)
-exportar('cubierta', aQt(W[r >= RLL]), 1.1 * k)
+exportar('llanta', aQt(W[r < RLL]), 1.8 * k)
+exportar('cubierta', aQt(W[r >= RLL]), 2.0 * k)
 info['ejes_Z'] = [round(-e * k, 2) for e in ejes]
 info['eje_Y'] = round(ZC * k, 2)
 print(json.dumps(info, indent=1))

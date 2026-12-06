@@ -634,12 +634,16 @@ Item {
     View3D {
         anchors.fill: parent
         camera: camara
+        // se dibuja al 80 % de la resolución de la pantalla y se agranda (mucho más liviano en
+        // celulares con pantallas de alta resolución; los textos de encima siguen nítidos)
+        explicitTextureWidth: Math.max(1, Math.round(width * 0.8))
+        explicitTextureHeight: Math.max(1, Math.round(height * 0.8))
 
         environment: SceneEnvironment {
             clearColor: "#0a1020"
             backgroundMode: SceneEnvironment.Color
             antialiasingMode: SceneEnvironment.MSAA
-            antialiasingQuality: SceneEnvironment.Medium
+            antialiasingQuality: SceneEnvironment.Low
         }
 
         // Cámara única en perspectiva: de costado, alta y un poco adelante del grupo.
@@ -680,9 +684,9 @@ Item {
             color: cieloEsc.solColor; brightness: cieloEsc.solBrillo
             castsShadow: true
             shadowFactor: cieloEsc.sombra
-            shadowMapQuality: Light.ShadowMapQualityHigh
+            shadowMapQuality: Light.ShadowMapQualityMedium
             shadowMapFar: 2600
-            csmNumSplits: 2
+            csmNumSplits: 1
         }
         DirectionalLight { eulerRotation.x: -25; eulerRotation.y: 120; color: cieloEsc.rellenoColor; brightness: cieloEsc.rellenoBrillo }
         DirectionalLight { eulerRotation.x: 60; brightness: 0.15 }
@@ -814,22 +818,22 @@ Item {
         // público: personas sentadas mirando la carrera (cuerpo, cabeza y pelo de cada una, con
         // colores distintos), generadas con herramientas/personas.py. FileInstancing dibuja todas de una vez.
         Node {
-            Model { source: Qt.resolvedUrl("gente/cuerpo_abajo.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/caballos_cuerpos_abajo.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("gente/cuerpo_abajo.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/caballos_cuerpos_abajo.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.85; cullMode: Material.NoCulling } }
-            Model { source: Qt.resolvedUrl("gente/cuerpo_arriba.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/caballos_cuerpos_arriba.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("gente/cuerpo_arriba.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/caballos_cuerpos_arriba.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.85; cullMode: Material.NoCulling } }
-            Model { source: Qt.resolvedUrl("gente/cabeza.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/caballos_cabezas.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("gente/cabeza.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/caballos_cabezas.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.6; cullMode: Material.NoCulling } }
-            Model { source: Qt.resolvedUrl("gente/pelo.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/caballos_pelos.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("gente/pelo.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/caballos_pelos.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.9; cullMode: Material.NoCulling } }
         }
         // árboles del fondo (tronco y copa redonda o de pino)
         Node {
-            Model { source: Qt.resolvedUrl("fondo/tronco.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/caballos_troncos.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("fondo/tronco.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/caballos_troncos.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.95 } }
-            Model { source: Qt.resolvedUrl("fondo/copa.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/caballos_copas.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("fondo/copa.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/caballos_copas.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.9; cullMode: Material.NoCulling } }
-            Model { source: Qt.resolvedUrl("fondo/pino.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/caballos_pinos.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("fondo/pino.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/caballos_pinos.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.9; cullMode: Material.NoCulling } }
         }
         // pared de atrás y techo

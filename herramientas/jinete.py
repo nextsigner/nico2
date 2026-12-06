@@ -16,7 +16,7 @@ V = np.frombuffer(d, dtype=dt, count=n, offset=84)['v'].astype(np.float64)   # z
 ALTO_M = 1.65; K = ALTO_M / 75.0
 
 # ---------- simplificar en la pose de T (así la textura se calcula sobre la pose original) ----------
-pos0, _, F0 = simplificar(V, 0.4)
+pos0, _, F0 = simplificar(V, 0.8)
 print('malla:', len(pos0), 'vértices', len(F0), 'triángulos')
 
 # ---------- textura: la foto de frente ----------

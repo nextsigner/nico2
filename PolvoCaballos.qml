@@ -14,7 +14,7 @@ Node {
         SpriteParticle3D {
             id: polvo
             sprite: Texture { source: Qt.resolvedUrl("suelo/polvo.png") }
-            maxAmount: 1800
+            maxAmount: 900
             color: "#b89870"
             colorVariation: Qt.vector4d(0.06, 0.06, 0.06, 0.25)
             fadeInDuration: 120
@@ -25,7 +25,7 @@ Node {
         SpriteParticle3D {
             id: terron
             sprite: Texture { source: Qt.resolvedUrl("suelo/polvo.png") }
-            maxAmount: 900
+            maxAmount: 450
             color: "#4a2e1a"
             colorVariation: Qt.vector4d(0.05, 0.04, 0.03, 0)
             fadeOutDuration: 200
@@ -39,7 +39,7 @@ Node {
                 readonly property real v: p.carrera ? p.carrera.vs[index] : 0
                 particle: terron
                 position: p.carrera ? Qt.vector3d(p.carrera.carril(index), 2, p.carrera.zs[index] - 28) : Qt.vector3d(0, -100, 0)
-                emitRate: Math.min(1, v / 143) * 35
+                emitRate: Math.min(1, v / 143) * 18
                 lifeSpan: 700
                 lifeSpanVariation: 200
                 particleScale: 1.1
@@ -59,7 +59,7 @@ Node {
                 particle: polvo
                 // detrás de los cascos traseros
                 position: p.carrera ? Qt.vector3d(p.carrera.carril(index), 2, p.carrera.zs[index] - 32) : Qt.vector3d(0, -100, 0)
-                emitRate: Math.min(1, v / 143) * 70
+                emitRate: Math.min(1, v / 143) * 36
                 lifeSpan: 1000
                 lifeSpanVariation: 350
                 particleScale: 5

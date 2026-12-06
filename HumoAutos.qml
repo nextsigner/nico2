@@ -14,7 +14,7 @@ Node {
         SpriteParticle3D {
             id: humo
             sprite: Texture { source: Qt.resolvedUrl("suelo/polvo.png") }
-            maxAmount: 1500
+            maxAmount: 700
             color: "#d0d0d0"
             colorVariation: Qt.vector4d(0.05, 0.05, 0.05, 0.2)
             fadeInDuration: 150
@@ -24,7 +24,7 @@ Node {
         SpriteParticle3D {
             id: chispa
             sprite: Texture { source: Qt.resolvedUrl("suelo/polvo.png") }
-            maxAmount: 600
+            maxAmount: 300
             color: "#ffc040"
             colorVariation: Qt.vector4d(0.1, 0.15, 0.1, 0)
             fadeOutDuration: 120
@@ -41,7 +41,7 @@ Node {
                 ParticleEmitter3D {
                     particle: humo
                     position: parent.q ? Qt.vector3d(parent.q.x - parent.q.tx * 30, 4, parent.q.z - parent.q.tz * 30) : Qt.vector3d(0, -100, 0)
-                    emitRate: h.carrera ? h.carrera.frenadas[parent.index] * 80 : 0
+                    emitRate: h.carrera ? h.carrera.frenadas[parent.index] * 40 : 0
                     lifeSpan: 1300
                     lifeSpanVariation: 400
                     particleScale: 6
@@ -55,7 +55,7 @@ Node {
                     particle: chispa
                     position: parent.q ? Qt.vector3d(parent.q.x + parent.q.tz * (parent.d > 0 ? 24 : -24), 1.5,
                                                      parent.q.z - parent.q.tx * (parent.d > 0 ? 24 : -24)) : Qt.vector3d(0, -100, 0)
-                    emitRate: h.carrera ? h.carrera.chispas[parent.index] * 90 : 0
+                    emitRate: h.carrera ? h.carrera.chispas[parent.index] * 50 : 0
                     lifeSpan: 380
                     lifeSpanVariation: 150
                     particleScale: 0.7
