@@ -32,8 +32,8 @@ Item {
     readonly property real largo: vueltas * largoVuelta     // 2 vueltas
     readonly property real medioAuto: 54.5                  // del centro del auto a la trompa
     readonly property real radioRueda: 7.6
-    // duración: el ganador cruza a los 53 s reales = 48 s normales + sus últimos 2 s en
-    // cámara lenta a 0,4x (5 s). Un regulador ajusta la velocidad de todo el grupo
+    // duración: el ganador cruza a los 51 s reales = 49,6 s normales + su último segundo real
+    // en cámara lenta a 0,4x (0,4 s de carrera). Un regulador ajusta la velocidad de todo el grupo
     // (sin cambiar quién va adelante) para que el puntero llegue a los 50 s de carrera
     // (es lo que tardan en dar 2 vueltas a velBase, así el regulador casi no la cambia).
     readonly property real tiempoCarrera: 50
@@ -106,7 +106,8 @@ Item {
     property real camS: 0                        // avance (sobre el carril del medio) que mira la cámara
     readonly property real camMin: width < height ? 720 : 660
     property real camDist: camMin
-    property bool camaraMeta: false              // últimos 2 s: cámara horizontal en la meta
+    property bool camaraMeta: false              // último segundo: cámara horizontal en la meta
+    readonly property real segMeta: 1            // segundos reales antes de la llegada en que la cámara va a la meta
     property real camK: 0                        // 0 = sigue al grupo, 1 = en la meta
     property real camFoco: 0                     // 0 = como estaba, 1 = enfocando al ganador (al terminar)
     property real camX: 0
@@ -212,7 +213,7 @@ Item {
         let p = puntoCam(s), a = 52 * Math.PI / 180
         return vistaHacia(p.x, 20 + d * Math.sin(a), p.z + d * Math.cos(a), p.x, 20, p.z)
     }
-    // últimos 2 segundos: horizontal, desde el lado de adentro, sobre la línea de llegada (con las gradas atrás)
+    // último segundo: horizontal, desde el lado de adentro, sobre la línea de llegada (con las gradas atrás)
     function vistaMeta() {
         let p = punto(0), nx = p.tz, nz = -p.tx
         return vistaHacia(p.x - nx * 330, 38, p.z - nz * 330, p.x + nx * medioAncho, 22, p.z + nz * medioAncho)
@@ -578,7 +579,7 @@ Item {
     }
 
     function paso(dtReal) {
-        // cámara lenta: desde que el puntero está a 2 s de la meta hasta un poco después de que cruza
+        // cámara lenta: desde que el puntero está a 1 s (real) de la meta hasta un poco después de que cruza
         let objetivoEsc = (camaraMeta && (tGanador < 0 || tCarrera - tGanador < 0.6)) ? lento : 1
         escalaTiempo += (objetivoEsc - escalaTiempo) * Math.min(1, dtReal * (objetivoEsc < 1 ? 12 : 3))
         let dt = dtReal * escalaTiempo
@@ -733,13 +734,14 @@ Item {
         camS += (centro - camS) * Math.min(1, dtReal * 1.2)
         camDist += (Math.min(1400, Math.max(camMin, (mx - mn) * 0.9 + 500)) - camDist) * Math.min(1, dtReal * 0.8)
 
-        // últimos 2 segundos: la cámara se va a la línea de llegada, horizontal
+        // último segundo (real, ya en cámara lenta): la cámara se va a la línea de llegada, horizontal
         if (!camaraMeta && orden.length === 0) {
             let li = 0
             for (let i = 1; i < 5; i++) if (s[i] > s[li]) li = i
-            if ((largo - s[li]) / Math.max(v[li] * kVel * factorVel(s[li]), 1) < 2) camaraMeta = true
+            if ((largo - s[li]) / Math.max(v[li] * kVel * factorVel(s[li]), 1) < segMeta * lento) camaraMeta = true
         }
-        camK += ((camaraMeta ? 1 : 0) - camK) * Math.min(1, dtReal * 5)
+        // pasa despacio (más o menos en un segundo)
+        camK += ((camaraMeta ? 1 : 0) - camK) * Math.min(1, dtReal * 2.6)
         aplicarCamara()
 
         // fin: todos llegaron y frenaron bastante
@@ -823,7 +825,7 @@ Item {
         }
 
         // Cámara única en perspectiva: alta, del lado sur, sigue al grupo (como un helicóptero).
-        // En los últimos 2 segundos pasa (en medio segundo) a una toma horizontal sobre la
+        // En el último segundo pasa (despacio) a una toma horizontal sobre la
         // línea de llegada, y al terminar enfoca al ganador (ver aplicarCamara()).
         PerspectiveCamera {
             id: camara
