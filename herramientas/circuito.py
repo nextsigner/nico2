@@ -1,0 +1,199 @@
+# Genera el circuito de la carrera de autos, con la forma del Autódromo Óscar y Juan Gálvez
+# (trazado a mano sobre un plano del autódromo, con las horquillas un poco más abiertas para
+# que entren los 5 carriles):
+#   circuito.js               línea central cada 20 unidades (posición y dirección) y el minimapa
+#   pista/*.mesh              asfalto, líneas de carriles, pianos, llegada, gradas y techo
+#   pista/asfalto.jpg, piano.png, cuadros.png
+#   gradas/publico_autos.xml  el público (FileInstancing)
+#   auto/numero1..10.png      los carteles con los números de los autos
+# Uso (desde la raíz del repo): python3 herramientas/circuito.py
+import numpy as np, os, sys, random, json
+from scipy.interpolate import splprep, splev
+from PIL import Image, ImageDraw, ImageFont
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from malla import guardar
+
+ESC = 12                  # unidades por píxel del plano
+ANCHO = 250               # ancho del asfalto (5 carriles de 50)
+CARRIL = 50
+PIANO = 12
+RMIN = 205
+
+# puntos del plano (px), en el sentido de carrera, desde la línea de llegada (recta principal)
+P = [(243,328),(262,300),(280,272),(296,248),
+     (306,236),(318,228),(331,229),(340.0,238.0),(342.0,245.5),(347.5,251.0),(355.0,253.0),(362.5,251.0),(368.0,245.5),(370.0,238.0),(368.6,231.7),(368,214),
+     (360,194),(346,172),(338,158),(340,146),(350,125),(362,104),(372,90),(384,78),(398,75),(410,84),(414,99),(410,115),
+     (406,133),(403,155),(403,178),(404,203),(404,228),(398,254),(386,279),(371,303),(354,327),(337,343),
+     (320,352),(302,356),(287,364),(272,381),(259,392),(250,405),(252,416),(264,421),(284,418),(312,407),
+     (334,397),(352,378),(370,358),(388,346),(406,348),(420,357),(424,372),(419,391),(410,406),(394,417),
+     (360,430),(320,439),(280,446),(240,451),(200,455),(160,458),(120,463),(94,468),(72,466),(58,452),(63,436),(82,427),(102,424),
+     (130,420),(160,414),(185,405),(200,392),(212,375),(227,352)]
+P = np.array(P, float) * ESC          # x -> X (este), y de la imagen -> Z (sur)
+
+tck, _ = splprep([P[:, 0], P[:, 1]], s=len(P) * (0.6 * ESC) ** 2, per=True)
+Q = np.stack(splev(np.linspace(0, 1, 1000, endpoint=False), tck), 1)
+
+def radios(Q, k=3):
+    a, b, c = np.roll(Q, k, 0), Q, np.roll(Q, -k, 0)
+    ab, bc, ca = np.linalg.norm(a - b, axis=1), np.linalg.norm(b - c, axis=1), np.linalg.norm(c - a, axis=1)
+    u, v = b - a, c - a; ar = np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]) / 2
+    return ab * bc * ca / np.maximum(4 * ar, 1e-9)
+
+# alisado local donde la curva es más cerrada que RMIN (abre las horquillas)
+for it in range(4000):
+    m = radios(Q) < RMIN
+    if not m.any(): break
+    m = m | np.roll(m, 1) | np.roll(m, -1) | np.roll(m, 2) | np.roll(m, -2)
+    mid = (np.roll(Q, 1, 0) + np.roll(Q, -1, 0)) / 2
+    Q[m] += 0.4 * (mid[m] - Q[m])
+tck, _ = splprep([Q[:, 0], Q[:, 1]], s=len(Q) * 4.0, per=True)
+
+# muestreo fino y reparametrización por longitud
+uu = np.linspace(0, 1, 40000, endpoint=False)
+x, z = splev(uu, tck)
+seg = np.hypot(np.diff(np.r_[x, x[0]]), np.diff(np.r_[z, z[0]]))
+s = np.r_[0, np.cumsum(seg)]; L = s[-1]
+cx, cz = (x.min() + x.max()) / 2, (z.min() + z.max()) / 2
+x -= cx; z -= cz
+
+def muestrear(paso):
+    n = int(round(L / paso)); paso = L / n
+    sv = np.arange(n) * paso
+    xs = np.interp(sv, s, np.r_[x, x[0]]); zs = np.interp(sv, s, np.r_[z, z[0]])
+    tx = np.roll(xs, -1) - np.roll(xs, 1); tz = np.roll(zs, -1) - np.roll(zs, 1)
+    nt = np.hypot(tx, tz); return sv, xs, zs, tx / nt, tz / nt, paso
+
+# ---- circuito.js ----
+sv, X, Z, TX, TZ, paso = muestrear(20)
+f = lambda a: ','.join('%.1f' % v for v in a)
+g = lambda a: ','.join('%.4f' % v for v in a)
+mm = muestrear(L / 300)
+mx0, mx1, mz0, mz1 = X.min(), X.max(), Z.min(), Z.max(); lado = max(mx1 - mx0, mz1 - mz0)
+open('circuito.js', 'w').write(
+    '// Generado por herramientas/circuito.py: circuito con la forma del Autódromo Gálvez.\n'
+    '// Línea central cada "paso" unidades: posición (X, Z) y dirección (TX, TZ).\n'
+    '.pragma library\n'
+    'var largo = %.2f\nvar paso = %.6f\n' % (L, paso) +
+    'var X = [%s]\nvar Z = [%s]\nvar TX = [%s]\nvar TZ = [%s]\n' % (f(X), f(Z), g(TX), g(TZ)) +
+    '// minimapa: 300 puntos entre 0 y 1 (norte arriba)\n'
+    'var MX = [%s]\nvar MY = [%s]\n' % (g((mm[1] - mx0) / lado), g((mm[2] - mz0) / lado)) +
+    'var ancho = %.4f\nvar alto = %.4f\n' % ((mx1 - mx0) / lado, (mz1 - mz0) / lado) +
+    '// para pasar de (X, Z) al minimapa: ((X - mx0) / lado, (Z - mz0) / lado)\n'
+    'var mx0 = %.2f\nvar mz0 = %.2f\nvar lado = %.2f\n' % (mx0, mz0, lado))
+
+# ---- cintas a lo largo del circuito ----
+def cinta(o0, o1, y, paso=10, s0=None, s1=None, escU=None, escV=None):
+    sv, xs, zs, tx, tz, _ = muestrear(paso)
+    if s0 is None:
+        idx = np.r_[np.arange(len(sv)), 0]; ss = np.r_[sv, L]
+    else:
+        ss = np.arange(s0, s1 + 1e-6, paso); idx = np.round((ss % L) / (L / len(sv))).astype(int) % len(sv)
+    nx, nz = tz[idx], -tx[idx]          # normal izquierda
+    Pv, U = [], []
+    for o in (o0, o1):
+        Pv.append(np.stack([xs[idx] + nx * o, np.full(len(idx), y), zs[idx] + nz * o], 1))
+        U.append(np.stack([np.full(len(idx), (o - o0) / escU if escU else (0 if o == o0 else 1)),
+                           ss / escV if escV else ss * 0], 1))
+    Pv = np.vstack(Pv); U = np.vstack(U); N = np.tile([0, 1, 0], (len(Pv), 1))
+    m = len(idx); i = np.arange(m - 1)
+    F = np.vstack([np.stack([i, m + i, i + 1], 1), np.stack([i + 1, m + i, m + i + 1], 1)])
+    return Pv, N, U, F
+
+def pared(o, y0, y1, s0, s1, paso=20):
+    """pared vertical al costado (offset o), de s0 a s1; la normal mira hacia el circuito"""
+    sv, xs, zs, tx, tz, _ = muestrear(paso)
+    ss = np.arange(s0, s1 + 1e-6, paso); idx = np.round((ss % L) / (L / len(sv))).astype(int) % len(sv)
+    nx, nz = tz[idx], -tx[idx]; sg = -np.sign(o)
+    Pv = np.vstack([np.stack([xs[idx] + nx * o, np.full(len(idx), yy), zs[idx] + nz * o], 1) for yy in (y0, y1)])
+    N = np.vstack([np.stack([nx * sg, 0 * nx, nz * sg], 1)] * 2)
+    m = len(idx); i = np.arange(m - 1)
+    F = np.vstack([np.stack([i, m + i, i + 1], 1), np.stack([i + 1, m + i, m + i + 1], 1)])
+    return Pv, N, np.zeros((len(Pv), 2)), F
+
+def juntar(partes):
+    P_, N_, U_, F_, off = [], [], [], [], 0
+    for p, n, u, f_ in partes:
+        P_.append(p); N_.append(n); U_.append(u); F_.append(f_ + off); off += len(p)
+    return np.vstack(P_), np.vstack(N_), np.vstack(U_), np.vstack(F_)
+
+def guardarPartido(nombre, partes):
+    """guarda en uno o más .mesh (cada uno con menos de 65535 vértices)"""
+    grupos, act, n = [], [], 0
+    for p in partes:
+        if n + len(p[0]) > 60000 and act: grupos.append(act); act, n = [], 0
+        act.append(p); n += len(p[0])
+    grupos.append(act)
+    for k, gr in enumerate(grupos): guardar(f'pista/{nombre}{k + 1}.mesh', *juntar(gr))
+    return len(grupos)
+
+os.makedirs('pista', exist_ok=True)
+for viejo in os.listdir('pista'):
+    if viejo.endswith('.mesh'): os.remove(os.path.join('pista', viejo))
+h = ANCHO / 2
+info = {'largo': round(L), 'radio_min': round(radios(np.stack([X, Z], 1), 2).min())}
+# asfalto: partido en tramos para no pasar los 65535 vértices
+tramos = [cinta(-h, h, 0, 10, a, min(a + 5000, L), escU=60, escV=60) for a in np.arange(0, L, 5000)]
+info['asfalto'] = guardarPartido('asfalto', tramos)
+info['lineas'] = guardarPartido('lineas', [cinta(o - 1.3, o + 1.3, 0.3, 20) for o in np.arange(-h, h + 1, CARRIL)])
+info['pianos'] = guardarPartido('pianos', [cinta(-h - PIANO, -h, 0.2, 10, escU=PIANO, escV=40),
+                                          cinta(h, h + PIANO, 0.2, 10, escU=PIANO, escV=40)])
+guardar('pista/llegada.mesh', *cinta(-h, h, 0.5, 4, -6, 6, escU=ANCHO / 20, escV=6))
+
+# gradas: a la izquierda de la recta principal (del lado de afuera)
+G0, G1 = -700, 900
+esc = []
+for k in range(6):
+    o = h + 60 + 24 * k; alto = 12 + 16 * k
+    esc.append(pared(o, 0, alto, G0, G1))
+    esc.append(cinta(o, o + 24, alto, 20, G0, G1))
+OF = h + 60 + 24 * 6
+esc.append(pared(OF + 4, 0, 168, G0, G1))
+guardar('pista/gradas.mesh', *juntar(esc))
+guardar('pista/techo.mesh', *cinta(h + 40, OF + 10, 160, 20, G0, G1))
+
+# público
+sv2, xs2, zs2, tx2, tz2, paso2 = muestrear(10)
+random.seed(11); filas = []
+for k in range(6):
+    o0 = h + 60 + 24 * k; alto = 12 + 16 * k
+    for _ in range(1100):
+        si = random.uniform(G0 + 10, G1 - 10); i = int(round((si % L) / paso2)) % len(sv2)
+        o = random.uniform(o0 + 5, o0 + 19); nx, nz = tz2[i], -tx2[i]
+        px, pz = xs2[i] + nx * o, zs2[i] + nz * o; py = random.uniform(alto + 5, alto + 6.5)
+        sx = random.uniform(0.05, 0.07); sy = random.uniform(0.09, 0.13); sz = random.uniform(0.05, 0.06)
+        col = '#%02x%02x%02x' % tuple(random.randint(0x20, 0xff) for _ in range(3))
+        filas.append(f'<Instance position="{px:.1f} {py:.1f} {pz:.1f}" scale="{sx:.3f} {sy:.3f} {sz:.3f}" color="{col}"/>')
+open('gradas/publico_autos.xml', 'w').write('<?xml version="1.0" encoding="UTF-8"?>\n<InstanceTable>\n' + '\n'.join(filas) + '\n</InstanceTable>\n')
+
+# torres de luz: al costado, donde no molesten a otra parte del circuito ni a las gradas
+C = np.stack([X, Z], 1); torres = []
+for si in np.arange(600, L, 1100):
+    i = int(si / paso) % len(X)
+    for lado_ in (1, -1):
+        o = lado_ * (h + 110); p = C[i] + o * np.array([TZ[i], -TX[i]])
+        if np.min(np.linalg.norm(C - p, axis=1)) > h + 90 and not (G0 - 300 < (si if si < L / 2 else si - L) < G1 + 300):
+            torres.append([round(p[0], 1), round(p[1], 1)]); break
+with open('circuito.js', 'a') as fjs:
+    fjs.write('// torres de luz (X, Z)\nvar torres = %s\n' % json.dumps(torres))
+info['torres'] = len(torres)
+
+# ---- texturas ----
+rng = np.random.default_rng(3)
+from scipy import ndimage as nd
+def ruido(n, sig):
+    a = nd.gaussian_filter(rng.standard_normal((n, n)), sig, mode='wrap'); return (a - a.mean()) / a.std()
+gr = 0.36 + 0.035 * ruido(512, 1) + 0.03 * ruido(512, 8) + 0.06 * (rng.random((512, 512)) > 0.97)
+Image.fromarray((np.clip(np.stack([gr, gr, gr * 1.04], 2), 0, 1) * 255).astype(np.uint8)).save('pista/asfalto.jpg', quality=88)
+p = Image.new('RGB', (64, 128), (230, 230, 225)); ImageDraw.Draw(p).rectangle((0, 0, 63, 63), fill=(200, 30, 30)); p.save('pista/piano.png')
+c = Image.new('RGB', (40, 40), 'white'); d = ImageDraw.Draw(c)
+for a in range(2):
+    for b in range(2):
+        if (a + b) % 2: d.rectangle((a * 20, b * 20, a * 20 + 19, b * 20 + 19), fill='black')
+c.save('pista/cuadros.png')
+fuente = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+for n in range(1, 11):
+    im = Image.new('RGB', (128, 128), (245, 245, 240)); d = ImageDraw.Draw(im)
+    d.rectangle((3, 3, 124, 124), outline=(20, 20, 20), width=6)
+    d.text((64, 66), str(n), font=ImageFont.truetype(fuente, 92 if n < 10 else 70), fill=(15, 15, 15), anchor='mm')
+    im.save(f'auto/numero{n}.png')
+print(json.dumps(info))

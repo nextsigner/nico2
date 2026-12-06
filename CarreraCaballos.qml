@@ -2,10 +2,9 @@ import QtQuick
 import QtQuick3D
 import QtMultimedia
 
-// Carrera de autos: de 10 autos, en cada carrera corren 5 elegidos al azar y en
-// carriles mezclados. Pista circular de 5 carriles; la largada y la llegada están en el
-// ángulo 0 (eje +X) y la carrera es a 10 vueltas.
-// Cada auto cambia de velocidad al azar durante la carrera y tiene un remate final
+// Carrera de caballos: de 10 caballos, en cada carrera corren 5 elegidos al azar y en
+// carriles mezclados. Pista recta con largada (z = 0) y llegada (z = largo).
+// Cada caballo cambia de velocidad al azar durante la carrera y tiene un remate final
 // propio, así que el ganador sale aleatorio. Las apuestas se hacen solo por la web.
 // Torneo: cada jugador empieza con 100 fichas; con 0 queda afuera ("PERDIÓ") y el
 // primero que llega a 1000 gana el torneo ("GANÓ") y se muestra la tabla.
@@ -16,39 +15,32 @@ Item {
     id: r
     anchors.fill: parent
     property real fs: 20
+    signal volverMenu()        // main.qml vuelve a la pantalla de elegir juego
+    // al salir al menú: soltar el puerto 8080 para que lo use el otro juego
+    Component.onDestruction: { try { if (http) http.detener() } catch (e) {} }
 
     // ---------- Datos de la carrera ----------
-    // Pista: 5 carriles de 64 de ancho entre los radios 740 y 1060. El avance de cada auto
-    // (ss) se mide sobre el carril del medio (radio 900): todos los carriles valen lo mismo.
-    readonly property real radioRef: 900
-    readonly property real rIn: 740
-    readonly property real rOut: 1060
-    readonly property real anchoCarril: 64
-    readonly property int vueltas: 10
-    readonly property real largoVuelta: 2 * Math.PI * radioRef
-    readonly property real largo: vueltas * largoVuelta     // 10 vueltas
-    readonly property real medioAuto: 54.5                  // del centro del auto a la trompa
-    readonly property real radioRueda: 7.6
-    // duración: el ganador cruza a los 50 s reales = 45 s normales + sus últimos 2 s en
+    readonly property real largo: 5100          // unidades de pista (1700 m)
+    // duración: el ganador cruza a los 25 s reales = 20 s normales + sus últimos 2 s en
     // cámara lenta a 0,4x (5 s). Un regulador ajusta la velocidad de todo el grupo
-    // (sin cambiar quién va adelante) para que el puntero llegue a los 47 s de carrera.
-    readonly property real tiempoCarrera: 47
+    // (sin cambiar quién va adelante) para que el puntero llegue a los 22 s de carrera.
+    readonly property real tiempoCarrera: 22
     readonly property real lento: 0.4
     property real tCarrera: 0                   // segundos de carrera (tiempo de juego)
     property real kVel: 1                       // multiplicador de velocidad del regulador
     property real escalaTiempo: 1               // 1 normal, 0.4 cámara lenta
     property real tGanador: -1                  // tCarrera cuando cruzó el ganador
-    readonly property real metrosPorUnidad: 4.6 / 109           // el auto mide 109 unidades (4,6 m)
-    readonly property real velBase: 1250        // unidades por segundo (unos 190 km/h)
-    readonly property var nombres: ["Rojo", "Azul", "Verde", "Amarillo", "Negro",
-                                    "Blanco", "Naranja", "Violeta", "Celeste", "Gris"]
-    readonly property var colores: ["#d01818", "#1848d0", "#18a030", "#f0c800", "#202020",
-                                    "#f0f0f0", "#f07010", "#7a28c0", "#40b8f0", "#8a9098"]
-    property var enCarrera: [1, 2, 3, 4, 5]     // número de auto en cada carril (0..4, el 0 es el de adentro)
+    readonly property real metrosPorUnidad: 1 / 3
+    readonly property real velBase: 195         // unidades por segundo (150 * 1.3)
+    readonly property var nombres: ["Alazán", "Zaino", "Tordillo", "Moro", "Bayo",
+                                    "Tobiano", "Rosillo", "Palomino", "Lobuno", "Overo"]
+    readonly property var colores: ["#c8662a", "#6a3a22", "#d8d8d8", "#30343c", "#e0b060",
+                                    "#8a4a2a", "#c08070", "#f0d080", "#8a7a60", "#f4f4f4"]
+    property var enCarrera: [1, 2, 3, 4, 5]     // número de caballo en cada carril (0..4)
     readonly property int ganadorNum: orden.length > 0 ? enCarrera[orden[0]] : 0
     function nombreDe(n) { return nombres[n - 1] }
     function sortear() {
-        // 5 de los 10 autos, en carriles mezclados
+        // 5 de los 10 caballos, en carriles mezclados
         let a = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
         for (let i = a.length - 1; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); let t = a[i]; a[i] = a[j]; a[j] = t }
         enCarrera = a.slice(0, 5)
@@ -56,17 +48,16 @@ Item {
 
     property string estado: "eligiendo"         // eligiendo, cuenta, carrera, fin
     property int cuenta: 3
-    property var ss: [0, 0, 0, 0, 0]            // avance de la trompa de cada auto (0 = línea de largada)
+    property var zs: [-50, -50, -50, -50, -50]  // posición del centro de cada caballo (la nariz está en z + 50)
     property var vs: [0, 0, 0, 0, 0]
-    property var giros: [0, 0, 0, 0, 0]         // ángulo de las ruedas (grados)
-    property int vueltaPuntero: 1
+    property var fases: [0, 1.3, 2.6, 3.9, 5.2]
     property var orden: []                      // carriles (0..4) en orden de llegada
     property string ranking: ""
-    property var posiciones: [1, 2, 3, 4, 5]    // números de auto, del 1º al 5º
+    property var posiciones: [1, 2, 3, 4, 5]    // números de caballo, del 1º al 5º
 
     // ---------- Apuestas (fichas, mientras la app esté abierta) ----------
     property var jugadores: ({})                // nombre -> fichas
-    property var apuestas: []                   // {nombre, auto, monto}
+    property var apuestas: []                   // {nombre, caballo, monto}
     property var resultados: ({})               // nombre -> {gano, cambio}
     readonly property var montosValidos: [10, 20, 50, 100]   // o "todo" (todas las fichas)
     readonly property int fichasMeta: 1000
@@ -98,65 +89,17 @@ Item {
     property var llego: [false, false, false, false, false]
 
     // cámara
-    property real camS: 0                        // avance (sobre el carril del medio) que mira la cámara
-    readonly property real camMin: width < height ? 470 : 480
+    property real camZ: 0
+    readonly property real camMin: width < height ? 340 : 440
     property real camDist: camMin
     property bool camaraMeta: false              // últimos 2 s: cámara horizontal en la meta
     property real camK: 0                        // 0 = sigue al grupo, 1 = en la meta
     property real camFoco: 0                     // 0 = como estaba, 1 = enfocando al ganador (al terminar)
-    property real camX: 0
-    property real camY: 0
-    property real camZ: 0
-    property real camYaw: 0
-    property real camPitch: 0
     property bool musicaOn: true
     readonly property var canciones: ["musica/galope.ogg", "musica/cabalgata.ogg", "musica/persecucion.ogg", "musica/fanfarria.ogg"]
     property int cancion: 0
 
-    // radio del centro del carril i (el 0 es el de adentro, el más cercano a la cámara)
-    function radioCarril(i) { return rIn + anchoCarril / 2 + anchoCarril * i }
-    // ángulo (radianes) del centro del auto del carril i: la trompa va en ss / radioRef
-    function anguloAuto(i) { return ss[i] / radioRef - medioAuto / radioCarril(i) }
-
-    // ---------- Cámara ----------
-    // Una vista es {x, y, z, yaw, pitch} (grados; yaw 0 mira hacia -Z, pitch negativo mira abajo).
-    function vistaHacia(px, py, pz, tx, ty, tz) {
-        let fx = tx - px, fy = ty - py, fz = tz - pz
-        return { x: px, y: py, z: pz, yaw: Math.atan2(-fx, -fz) * 180 / Math.PI,
-                 pitch: Math.atan2(fy, Math.hypot(fx, fz)) * 180 / Math.PI }
-    }
-    // sigue al grupo: desde adentro de la pista, alta, mirando hacia afuera y un poco adelante
-    function vistaSeguir(s, d) {
-        let f = s / radioRef, c = Math.cos(f), sn = Math.sin(f)
-        let tx = radioRef * c, tz = radioRef * sn
-        let a = 17 * Math.PI / 180, p = 36 * Math.PI / 180
-        // adelante en horizontal: hacia afuera (c, sn) girado hacia donde van los autos (-sn, c)
-        let fx = c * Math.cos(a) - sn * Math.sin(a), fz = sn * Math.cos(a) + c * Math.sin(a)
-        let px = tx - fx * d * Math.cos(p), pz = tz - fz * d * Math.cos(p), py = 25 + d * Math.sin(p)
-        return vistaHacia(px, py, pz, tx, 25, tz)
-    }
-    // últimos 2 segundos: horizontal, desde adentro, sobre la línea de llegada (con las gradas atrás)
-    function vistaMeta() { return vistaHacia(rIn - 300, 38, 0, rOut, 22, 0) }
-    // al terminar: de costado (del lado de adentro), adelante y arriba del ganador
-    function vistaFoco(i) {
-        let ang = anguloAuto(i), rc = radioCarril(i), c = Math.cos(ang), sn = Math.sin(ang)
-        let cx = rc * c, cz = rc * sn, d = 210
-        let px = cx - c * 0.75 * d - sn * 0.48 * d, pz = cz - sn * 0.75 * d + c * 0.48 * d
-        // se apunta un poco por delante del auto para que quede a la izquierda (el cuadro está a la derecha)
-        return vistaHacia(px, 18 + 0.45 * d, pz, cx - sn * 85, 12, cz + c * 85)
-    }
-    function mezclar(a, b, k) {
-        let dy = ((b.yaw - a.yaw) % 360 + 540) % 360 - 180      // por el lado más corto
-        return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k,
-                 yaw: a.yaw + dy * k, pitch: a.pitch + (b.pitch - a.pitch) * k }
-    }
-    // antes de largar, si cambia el tamaño (se gira el celular), la cámara se acomoda
-    onCamMinChanged: if (estado === "eligiendo" || estado === "cuenta") { camDist = camMin; aplicarCamara() }
-    function aplicarCamara() {
-        let v = mezclar(vistaSeguir(camS, camDist), vistaMeta(), camK)
-        if (camFoco > 0 && orden.length > 0) v = mezclar(v, vistaFoco(orden[0]), camFoco)
-        camX = v.x; camY = v.y; camZ = v.z; camYaw = v.yaw; camPitch = v.pitch
-    }
+    function carril(i) { return -105 + 52.5 * i }   // el 1 es el más cercano a la cámara
 
     // ---------- Música de fondo: 4 temas originales, uno distinto en cada carrera ----------
     // (ver herramientas/musica_galope.py y herramientas/canciones.py)
@@ -213,20 +156,12 @@ Item {
         source: Qt.resolvedUrl("sonidos/disparo.wav")
         audioOutput: AudioOutput { device: salida.device; volume: 1.0 }
     }
-    // ---------- Ruido de los motores durante la carrera (ver herramientas/motor.py) ----------
-    MediaPlayer {
-        id: motor
-        source: Qt.resolvedUrl("sonidos/motor.wav")
-        loops: MediaPlayer.Infinite
-        audioOutput: AudioOutput { device: salida.device; volume: r.escalaTiempo < 0.9 ? 0.2 : 0.45 }
-    }
 
     // ---------- Voz (si Runik tiene Qt Text to Speech) ----------
     property var voz: null
     Component.onCompleted: {
         try { voz = Qt.createQmlObject('import QtTextToSpeech; TextToSpeech { }', r, "voz") } catch (e) { voz = null }
         sortear()
-        aplicarCamara()
         iniciarServidor()
     }
 
@@ -239,7 +174,7 @@ Item {
             errorHttp = "Este Runik no tiene servidor HTTP: actualizá el APK"
             return
         }
-        let web = Qt.resolvedUrl("web/").toString()
+        let web = Qt.resolvedUrl("web/caballos/").toString()
         if (web.startsWith("file:") || web.startsWith("qrc:")) {
             http.carpeta = web
         } else {
@@ -312,10 +247,9 @@ Item {
             }
             return { cuerpo: {
                 estado: estado, cuenta: cuenta, faltan: Math.round(metrosFaltan),
-                vuelta: vueltaPuntero, vueltas: vueltas,
                 posiciones: posiciones, orden: orden.map(i => enCarrera[i]),
                 ganador: ganadorNum,
-                autos: enCarrera.map(k => ({ numero: k, nombre: nombreDe(k), color: colores[k - 1] })),
+                caballos: enCarrera.map(k => ({ numero: k, nombre: nombreDe(k), color: colores[k - 1] })),
                 apuestas: apuestas, yo: yo,
                 enLinea: enLinea, faltanApostar: faltanApostar,
                 perdieron: perdieron, campeon: campeon, tabla: tabla, meta: fichasMeta,
@@ -325,10 +259,10 @@ Item {
         if (p.ruta === "/api/apostar" && p.metodo === "POST") {
             let d = p.json || {}
             let n = String(d.nombre || "").trim().substring(0, 20)
-            let c = parseInt(d.auto !== undefined ? d.auto : d.caballo)
+            let c = parseInt(d.caballo)
             if (estado !== "eligiendo") return { cuerpo: { ok: false, mensaje: "Las apuestas están cerradas." } }
             if (n === "") return { estado: 400, cuerpo: { ok: false, mensaje: "Falta el nombre." } }
-            if (enCarrera.indexOf(c) < 0) return { estado: 400, cuerpo: { ok: false, mensaje: "Ese auto no corre en esta carrera." } }
+            if (enCarrera.indexOf(c) < 0) return { estado: 400, cuerpo: { ok: false, mensaje: "Ese caballo no corre en esta carrera." } }
             let j = Object.assign({}, jugadores)
             if (j[n] === undefined) j[n] = 100                     // empieza con 100
             if (j[n] <= 0) return { cuerpo: { ok: false, mensaje: "Perdiste todas tus fichas: quedaste afuera de este torneo." } }
@@ -338,7 +272,7 @@ Item {
             jugadores = j
             vistos[n] = Date.now()
             let nueva = apuestas.filter(a => a.nombre !== n)
-            nueva.push({ nombre: n, auto: c, monto: m })
+            nueva.push({ nombre: n, caballo: c, monto: m })
             apuestas = nueva
             decir(n + " apostó " + m + " al " + c)
             return { cuerpo: { ok: true, mensaje: "Apostaste " + m + " fichas al " + c + " " + nombreDe(c) + ".", fichas: j[n] } }
@@ -351,7 +285,7 @@ Item {
         if (orden.length === 0) return
         let j = Object.assign({}, jugadores), res = {}
         for (const a of apuestas) {
-            let gano = a.auto === ganadorNum
+            let gano = a.caballo === ganadorNum
             let cambio = gano ? a.monto * 4 : -a.monto      // cobra 5 veces lo apostado
             j[a.nombre] = Math.max(0, fichasDe(a.nombre) + cambio)
             res[a.nombre] = { gano: gano, cambio: cambio }
@@ -386,10 +320,8 @@ Item {
         sortear()
         cancion = (cancion + 1) % canciones.length
         musica.play()
-        ss = [0, 0, 0, 0, 0]
+        zs = [-50, -50, -50, -50, -50]
         vs = [0, 0, 0, 0, 0]
-        vueltaPuntero = 1
-        motor.stop()
         orden = []
         posiciones = [1, 2, 3, 4, 5]
         apuestas = []
@@ -397,10 +329,9 @@ Item {
         llego = [false, false, false, false, false]
         ranking = ""
         metrosFaltan = largo * metrosPorUnidad
-        camS = 0; camDist = camMin
+        camZ = 0; camDist = camMin
         camaraMeta = false; camK = 0; camFoco = 0
         tCarrera = 0; kVel = 1; escalaTiempo = 1; tGanador = -1
-        aplicarCamara()
         estado = "eligiendo"
     }
     Timer {
@@ -416,9 +347,9 @@ Item {
             return
         }
         for (let i = 0; i < 5; i++) {
-            objetivo[i] = velBase * (0.9 + 0.2 * Math.random())
+            objetivo[i] = velBase * (0.85 + 0.3 * Math.random())
             cambio[i] = 0.3 + Math.random()
-            remate[i] = 0.96 + 0.08 * Math.random()
+            remate[i] = 0.92 + 0.25 * Math.random()
         }
         cuenta = 3
         estado = "cuenta"
@@ -432,7 +363,7 @@ Item {
         onTriggered: {
             r.cuenta--
             if (r.cuenta > 0) { r.decir(String(r.cuenta)) }
-            else { stop(); r.musicaBaja = true; subirMusica.restart(); disparo.stop(); disparo.play(); motor.play(); r.estado = "carrera"; r.decir("¡Largaron!") }
+            else { stop(); r.musicaBaja = true; subirMusica.restart(); disparo.stop(); disparo.play(); r.estado = "carrera"; r.decir("¡Largaron!") }
         }
     }
 
@@ -442,12 +373,12 @@ Item {
         escalaTiempo += (objetivoEsc - escalaTiempo) * Math.min(1, dtReal * (objetivoEsc < 1 ? 12 : 3))
         let dt = dtReal * escalaTiempo
         tCarrera += dt
-        let s = ss.slice(), v = vs.slice(), g = giros.slice()
-        // regulador: que el puntero llegue a los 47 s de carrera
+        let z = zs.slice(), v = vs.slice(), f = fases.slice()
+        // regulador: que el puntero llegue a los 22 s de carrera
         if (tCarrera > 3 && orden.length === 0) {
             let li = 0
-            for (let i = 1; i < 5; i++) if (s[i] > s[li]) li = i
-            let necesita = (largo - s[li]) / Math.max(0.3, tiempoCarrera - tCarrera)
+            for (let i = 1; i < 5; i++) if (z[i] > z[li]) li = i
+            let necesita = (largo - (z[li] + 50)) / Math.max(0.3, tiempoCarrera - tCarrera)
             let kObj = Math.min(1.5, Math.max(0.6, necesita / Math.max(v[li], 1)))
             kVel += (kObj - kVel) * Math.min(1, dt * 2)
         }
@@ -457,25 +388,24 @@ Item {
             if (!llego[i]) {
                 cambio[i] -= dt
                 if (cambio[i] <= 0) {
-                    objetivo[i] = velBase * (0.88 + 0.24 * Math.random())
+                    objetivo[i] = velBase * (0.82 + 0.36 * Math.random())
                     cambio[i] = 0.5 + Math.random()
                 }
-                meta = objetivo[i] * (s[i] > largo * 0.85 ? remate[i] : 1)    // remate en la última vuelta y media
+                meta = objetivo[i] * ((z[i] + 50) > largo * 0.7 ? remate[i] : 1)
             } else {
                 meta = 0
             }
             v[i] += (meta - v[i]) * Math.min(1, dt * (llego[i] ? 0.8 : 1.2))
-            s[i] += v[i] * kVel * dt
-            // las ruedas giran según lo que recorre el auto en su carril
-            g[i] = (g[i] + v[i] * kVel * dt * (radioCarril(i) / radioRef) / radioRueda * 180 / Math.PI) % 360
-            if (!llego[i] && s[i] >= largo) {
+            z[i] += v[i] * kVel * dt
+            f[i] += dt * (v[i] * kVel / velBase) * 2 * Math.PI * 2.08   // 1.6 trancos/s * 1.3
+            if (!llego[i] && z[i] + 50 >= largo) {
                 llego[i] = true
                 o = o.concat([i])
                 if (o.length === 1) tGanador = tCarrera
                 if (o.length === 1) decir("¡Ganó el número " + enCarrera[i] + ", " + nombreDe(enCarrera[i]) + "!")
             }
         }
-        ss = s; vs = v; giros = g
+        zs = z; vs = v; fases = f
         if (o.length !== orden.length) orden = o
 
         // posiciones en vivo
@@ -486,50 +416,42 @@ Item {
             if (la >= 0 && lb >= 0) return la - lb
             if (la >= 0) return -1
             if (lb >= 0) return 1
-            return s[b] - s[a]
+            return z[b] - z[a]
         })
         let txt = []
         for (let k = 0; k < 5; k++) txt.push((k + 1) + "º " + enCarrera[idx[k]])
         ranking = txt.join("  ")
         posiciones = idx.map(i => enCarrera[i])
-        let punta = Math.max.apply(null, s)
+        let punta = Math.max.apply(null, z) + 50
         metrosFaltan = Math.max(0, (largo - punta) * metrosPorUnidad)
-        let vu = Math.min(vueltas, Math.floor(punta / largoVuelta) + 1)
-        if (vu !== vueltaPuntero) {
-            vueltaPuntero = vu
-            if (orden.length === 0) decir(vu === vueltas ? "¡Última vuelta!" : "Vuelta " + vu)
-        }
 
-        // cámara: sigue al grupo de adelante (los que están a menos de 1200 del puntero)
-        // y se aleja si se estiran
-        let mx = punta, suma = 0, sv = 0, cant = 0, mn = mx
-        for (let i = 0; i < 5; i++) if (s[i] > mx - 1200) { suma += s[i]; sv += v[i]; cant++; mn = Math.min(mn, s[i]) }
-        let centro = Math.min(largo, suma / cant - medioAuto)
-        camS += (sv / cant) * kVel * dt                  // acompaña la velocidad (si no, quedaría atrás)
-        camS += (centro - camS) * Math.min(1, dtReal * 3)
-        camDist += (Math.min(1100, Math.max(camMin, (mx - mn) * 0.9 + 380)) - camDist) * Math.min(1, dtReal * 1.5)
+        // cámara: sigue al grupo y se aleja si se estiran
+        let mx = Math.max.apply(null, z), mn = Math.min.apply(null, z)
+        let centro = Math.min(largo, (mx + mn) / 2)
+        let separacion = mx - mn
+        camZ += (centro - camZ) * Math.min(1, dtReal * 2)
+        camDist += (Math.max(camMin, separacion * 1.0 + 300) - camDist) * Math.min(1, dtReal * 1.5)
 
         // últimos 2 segundos: la cámara se va a la línea de llegada, horizontal
         if (!camaraMeta && orden.length === 0) {
             let li = 0
-            for (let i = 1; i < 5; i++) if (s[i] > s[li]) li = i
-            if ((largo - s[li]) / Math.max(v[li] * kVel, 1) < 2) camaraMeta = true
+            for (let i = 1; i < 5; i++) if (z[i] > z[li]) li = i
+            if ((largo - (z[li] + 50)) / Math.max(v[li] * kVel, 1) < 2) camaraMeta = true
         }
         camK += ((camaraMeta ? 1 : 0) - camK) * Math.min(1, dtReal * 5)
-        aplicarCamara()
 
         // fin: todos llegaron y frenaron bastante
-        if (orden.length === 5 && Math.max.apply(null, v) < velBase * 0.13) estado = "fin"
+        if (orden.length === 5 && Math.max.apply(null, v) < 25) estado = "fin"
     }
 
     FrameAnimation {
         running: r.estado === "carrera"
         onTriggered: r.paso(Math.min(frameTime, 0.05))
     }
-    // al terminar: la cámara va (en 1 segundo, suave) a enfocar al auto ganador
+    // al terminar: la cámara va (en 1 segundo, suave) a enfocar al caballo ganador
     FrameAnimation {
         running: r.estado === "fin" && r.camFoco < 0.999
-        onTriggered: { r.camFoco += (1 - r.camFoco) * Math.min(1, Math.min(frameTime, 0.05) * 3); r.aplicarCamara() }
+        onTriggered: r.camFoco += (1 - r.camFoco) * Math.min(1, Math.min(frameTime, 0.05) * 3)
     }
 
     // ---------- Escena 3D ----------
@@ -544,18 +466,30 @@ Item {
             antialiasingQuality: SceneEnvironment.Medium
         }
 
-        // Cámara única en perspectiva: desde adentro de la pista, alta, sigue al grupo.
-        // En los últimos 2 segundos pasa (en medio segundo) a una toma horizontal sobre la
-        // línea de llegada, y al terminar enfoca al ganador (ver aplicarCamara()).
+        // Cámara única en perspectiva: de costado, alta y un poco adelante del grupo.
+        // En los últimos 2 segundos pasa (en medio segundo) a una toma horizontal
+        // desde afuera de la pista, justo sobre la línea de llegada (camK de 0 a 1).
         PerspectiveCamera {
             id: camara
-            position: Qt.vector3d(r.camX, r.camY, r.camZ)
-            eulerRotation.y: r.camYaw
-            eulerRotation.x: r.camPitch
+            // seguir: dirección desde el grupo hacia la cámara (-260, 200, 80) normalizada = (-0.7701, 0.5924, 0.2369)
+            readonly property vector3d seguir: Qt.vector3d(-0.7701 * r.camDist, 25 + 0.5924 * r.camDist, r.camZ + 0.2369 * r.camDist)
+            readonly property vector3d meta: Qt.vector3d(-330, 40, r.largo)
+            // foco: de costado, adelante y un poco arriba del ganador. Se apunta un poco
+            // por delante de él para que quede a la izquierda (el cuadro está a la derecha).
+            // dirección hacia la cámara (-0.75, 0.45, 0.48) normalizada -> yaw -57.4, pitch -26.8
+            readonly property int carrilGanador: r.orden.length > 0 ? r.orden[0] : 0
+            readonly property real distFoco: 190
+            readonly property vector3d foco: Qt.vector3d(r.carril(carrilGanador) - 0.7514 * distFoco,
+                                                         35 + 0.4509 * distFoco,
+                                                         r.zs[carrilGanador] + 85 + 0.4809 * distFoco)
+            readonly property vector3d base: seguir.times(1 - r.camK).plus(meta.times(r.camK))
+            position: base.times(1 - r.camFoco).plus(foco.times(r.camFoco))
+            eulerRotation.y: (-72.9 - 17.1 * r.camK) * (1 - r.camFoco) + (-57.4) * r.camFoco
+            eulerRotation.x: (-36.3 * (1 - r.camK)) * (1 - r.camFoco) + (-26.8) * r.camFoco
             fieldOfViewOrientation: r.width < r.height ? PerspectiveCamera.Horizontal : PerspectiveCamera.Vertical
-            fieldOfView: r.width < r.height ? 66 : 45
+            fieldOfView: r.width < r.height ? 62 : 45
             clipNear: 5
-            clipFar: 9000
+            clipFar: 6000
         }
 
         DirectionalLight { eulerRotation.x: -45; eulerRotation.y: -60; brightness: 1.1 }
@@ -564,132 +498,166 @@ Item {
 
         // pasto (textura repetida en espejo, así no se notan las uniones; una baldosa = 80 unidades)
         Model {
-            source: "#Rectangle"; eulerRotation.x: -90; y: -0.5
-            scale: Qt.vector3d(80, 80, 1)
+            source: "#Rectangle"; eulerRotation.x: -90; y: -0.5; z: r.largo / 2
+            scale: Qt.vector3d(30, (r.largo + 3000) / 100, 1)
             materials: PrincipledMaterial {
                 baseColor: "#d8d8d8"
                 baseColorMap: Texture {
                     source: Qt.resolvedUrl("suelo/pasto.jpg")
                     tilingModeHorizontal: Texture.MirroredRepeat
                     tilingModeVertical: Texture.MirroredRepeat
-                    scaleU: 8000 / 80
-                    scaleV: 8000 / 80
+                    scaleU: 3000 / 80
+                    scaleV: (r.largo + 3000) / 80
                     generateMipmaps: true
                     mipFilter: Texture.Linear
                 }
                 roughness: 1
             }
         }
-        // pista de asfalto (corona del radio 740 al 1060, ver herramientas/pista.py)
+        // pista de tierra (una baldosa = 60 unidades). Las líneas de los carriles van encima (y: 0.3).
         Model {
-            source: Qt.resolvedUrl("pista/pista.mesh")
+            source: "#Rectangle"; eulerRotation.x: -90; y: 0; z: r.largo / 2
+            scale: Qt.vector3d(3.3, (r.largo + 800) / 100, 1)
             materials: PrincipledMaterial {
+                baseColor: "#c8bcb0"
                 baseColorMap: Texture {
-                    source: Qt.resolvedUrl("pista/asfalto.jpg")
-                    tilingModeHorizontal: Texture.Repeat
-                    tilingModeVertical: Texture.Repeat
+                    source: Qt.resolvedUrl("suelo/tierra.jpg")
+                    tilingModeHorizontal: Texture.MirroredRepeat
+                    tilingModeVertical: Texture.MirroredRepeat
+                    scaleU: 330 / 60
+                    scaleV: (r.largo + 800) / 60
                     generateMipmaps: true
                     mipFilter: Texture.Linear
                 }
-                roughness: 0.95
-                cullMode: Material.NoCulling
+                roughness: 1
             }
         }
         // líneas de los carriles
-        Model {
-            source: Qt.resolvedUrl("pista/lineas.mesh")
-            materials: PrincipledMaterial { baseColor: "#f0f0e8"; roughness: 1; cullMode: Material.NoCulling }
-        }
-        // pianos rojos y blancos (adentro y afuera)
-        Model {
-            source: Qt.resolvedUrl("pista/pianos.mesh")
-            materials: PrincipledMaterial {
-                baseColorMap: Texture {
-                    source: Qt.resolvedUrl("pista/piano.png")
-                    tilingModeHorizontal: Texture.Repeat
-                    tilingModeVertical: Texture.Repeat
-                    magFilter: Texture.Nearest
-                }
-                roughness: 0.8
-                cullMode: Material.NoCulling
-            }
-        }
-        // muro de afuera
-        Model {
-            source: Qt.resolvedUrl("pista/muro.mesh")
-            materials: PrincipledMaterial { baseColor: "#e4e4e4"; roughness: 0.7; cullMode: Material.NoCulling }
-        }
-        // torres de luz alrededor
         Repeater3D {
-            model: 16
-            delegate: Node {
-                required property int index
-                readonly property real ang: (index + 0.5) * 2 * Math.PI / 16
-                x: 1200 * Math.cos(ang); z: 1200 * Math.sin(ang)
-                visible: Math.abs(Math.sin(ang / 2)) > 0.5       // no delante de las gradas
-                Model { source: "#Cube"; y: 120; scale: Qt.vector3d(0.08, 2.4, 0.08); materials: PrincipledMaterial { baseColor: "#9098a0"; roughness: 0.6 } }
-                Model { source: "#Cube"; y: 245; scale: Qt.vector3d(0.4, 0.18, 0.4)
-                        materials: PrincipledMaterial { baseColor: "#fffbe0"; emissiveFactor: Qt.vector3d(0.9, 0.9, 0.8) } }
-            }
-        }
-        // línea de largada y llegada a cuadros (en el ángulo 0, cruzando la pista)
-        Repeater3D {
-            model: 50
+            model: 6
             delegate: Model {
                 required property int index
-                readonly property int col: index % 25
-                readonly property int fila: Math.floor(index / 25)
+                source: "#Rectangle"; eulerRotation.x: -90; y: 0.3; z: r.largo / 2
+                x: -131.25 + 52.5 * index
+                scale: Qt.vector3d(0.012, r.largo / 100, 1)
+                materials: PrincipledMaterial { baseColor: "#f0e8d8"; roughness: 1 }
+            }
+        }
+        // barandas blancas
+        Repeater3D {
+            model: 2
+            delegate: Model {
+                required property int index
+                source: "#Cube"
+                x: index === 0 ? -168 : 168; y: 22; z: r.largo / 2
+                scale: Qt.vector3d(0.02, 0.025, (r.largo + 800) / 100)
+                materials: PrincipledMaterial { baseColor: "white"; roughness: 0.5 }
+            }
+        }
+        // postes de las barandas
+        Repeater3D {
+            model: Math.floor((r.largo + 800) / 150) * 2
+            delegate: Model {
+                required property int index
+                source: "#Cube"
+                x: index % 2 === 0 ? -168 : 168; y: 11
+                z: -400 + Math.floor(index / 2) * 150
+                scale: Qt.vector3d(0.025, 0.22, 0.025)
+                materials: PrincipledMaterial { baseColor: "white"; roughness: 0.5 }
+            }
+        }
+        // carteles de distancia cada 100 m (postes rojos)
+        Repeater3D {
+            model: Math.floor(r.largo / 300) - 1
+            delegate: Model {
+                required property int index
+                source: "#Cube"
+                x: -182; y: 30; z: (index + 1) * 300
+                scale: Qt.vector3d(0.06, 0.6, 0.06)
+                materials: PrincipledMaterial { baseColor: "#d03030"; roughness: 0.6 }
+            }
+        }
+        // línea de largada
+        Model {
+            source: "#Rectangle"; eulerRotation.x: -90; y: 0.4; z: 0
+            scale: Qt.vector3d(2.625, 0.06, 1)
+            materials: PrincipledMaterial { baseColor: "white"; roughness: 1 }
+        }
+        // línea de llegada a cuadros
+        Repeater3D {
+            model: 42
+            delegate: Model {
+                required property int index
+                readonly property int col: index % 21
+                readonly property int fila: Math.floor(index / 21)
                 source: "#Rectangle"; eulerRotation.x: -90; y: 0.5
-                x: r.rIn + 12.8 * col + 6.4
-                z: -3 + fila * 6
-                scale: Qt.vector3d(0.128, 0.06, 1)
+                x: -131.25 + 12.5 * col + 6.25
+                z: r.largo - 3 + fila * 6
+                scale: Qt.vector3d(0.125, 0.06, 1)
                 materials: PrincipledMaterial { baseColor: (col + fila) % 2 === 0 ? "white" : "black"; roughness: 1 }
             }
         }
         // arco de llegada
-        Model { source: "#Cube"; x: r.rIn - 26; y: 70; scale: Qt.vector3d(0.06, 1.4, 0.06); materials: PrincipledMaterial { baseColor: "white" } }
-        Model { source: "#Cube"; x: r.rOut + 26; y: 70; scale: Qt.vector3d(0.06, 1.4, 0.06); materials: PrincipledMaterial { baseColor: "white" } }
-        Model { source: "#Cube"; x: (r.rIn + r.rOut) / 2; y: 140; scale: Qt.vector3d((r.rOut - r.rIn + 58) / 100, 0.18, 0.06); materials: PrincipledMaterial { baseColor: "#d03030" } }
+        Model { source: "#Cube"; x: -168; y: 70; z: r.largo; scale: Qt.vector3d(0.06, 1.4, 0.06); materials: PrincipledMaterial { baseColor: "white" } }
+        Model { source: "#Cube"; x: 168; y: 70; z: r.largo; scale: Qt.vector3d(0.06, 1.4, 0.06); materials: PrincipledMaterial { baseColor: "white" } }
+        Model { source: "#Cube"; x: 0; y: 140; z: r.largo; scale: Qt.vector3d(3.45, 0.18, 0.06); materials: PrincipledMaterial { baseColor: "#d03030" } }
 
-        // ---------- Gradas con público (afuera, del ángulo -55° al 55°) ----------
-        Model {
-            source: Qt.resolvedUrl("pista/gradas.mesh")
-            materials: PrincipledMaterial { baseColor: "#848992"; roughness: 0.9; cullMode: Material.NoCulling }
-        }
-        Model {
-            source: Qt.resolvedUrl("pista/techo.mesh")
-            materials: PrincipledMaterial { baseColor: "#b03030"; roughness: 0.7; cullMode: Material.NoCulling }
-        }
+        // ---------- Gradas con público (del lado de enfrente) ----------
         Repeater3D {
-            model: 11
-            delegate: Model {
+            model: 6
+            delegate: Node {
+                id: grada
                 required property int index
-                readonly property real ang: (-50 + 10 * index) * Math.PI / 180
-                source: "#Cube"; x: 1140 * Math.cos(ang); y: 75; z: 1140 * Math.sin(ang)
-                scale: Qt.vector3d(0.04, 1.5, 0.04)
-                materials: PrincipledMaterial { baseColor: "white"; roughness: 0.6 }
+                readonly property real x0: 200 + 24 * index
+                readonly property real alto: 12 + 16 * index
+                readonly property real largoG: r.largo + 700
+                // escalón de cemento
+                Model {
+                    source: "#Cube"
+                    x: grada.x0 + 12; y: grada.alto / 2; z: (r.largo + 100) / 2
+                    scale: Qt.vector3d(0.24, grada.alto / 100, grada.largoG / 100)
+                    materials: PrincipledMaterial { baseColor: grada.index % 2 === 0 ? "#8a8f98" : "#7a7f88"; roughness: 0.9 }
+                }
             }
         }
         // público: 6600 cubitos de colores en los escalones (gradas/publico.xml, generado con
-        // herramientas/pista.py). FileInstancing los dibuja todos de una sola vez.
+        // herramientas/publico.py). FileInstancing los dibuja todos de una sola vez.
         Model {
             source: "#Cube"
             instancing: FileInstancing { source: Qt.resolvedUrl("gradas/publico.xml") }
             materials: PrincipledMaterial { baseColor: "white"; roughness: 0.8 }
         }
+        // pared de atrás y techo
+        Model {
+            source: "#Cube"; x: 350; y: 80; z: (r.largo + 100) / 2
+            scale: Qt.vector3d(0.06, 1.6, (r.largo + 700) / 100)
+            materials: PrincipledMaterial { baseColor: "#5a5f68"; roughness: 0.9 }
+        }
+        Model {
+            source: "#Cube"; x: 272; y: 165; z: (r.largo + 100) / 2; eulerRotation.z: 8
+            scale: Qt.vector3d(1.7, 0.04, (r.largo + 700) / 100)
+            materials: PrincipledMaterial { baseColor: "#b03030"; roughness: 0.7 }
+        }
+        Repeater3D {
+            model: Math.floor((r.largo + 700) / 400) + 1
+            delegate: Model {
+                required property int index
+                source: "#Cube"; x: 198; y: 75; z: -300 + index * 400
+                scale: Qt.vector3d(0.04, 1.5, 0.04)
+                materials: PrincipledMaterial { baseColor: "white"; roughness: 0.6 }
+            }
+        }
 
-        // los 5 autos de esta carrera
+        // los 5 caballos de esta carrera
         Repeater3D {
             model: 5
-            delegate: Auto {
+            delegate: Caballo {
                 required property int index
-                readonly property real ang: r.anguloAuto(index)
                 numero: r.enCarrera[index]
-                color: r.colores[r.enCarrera[index] - 1]
-                x: r.radioCarril(index) * Math.cos(ang)
-                z: r.radioCarril(index) * Math.sin(ang)
-                eulerRotation.y: -ang * 180 / Math.PI
-                giro: r.giros[index]
+                x: r.carril(index)
+                z: r.zs[index]
+                fase: r.fases[index]
+                intensidad: Math.min(1, r.vs[index] / 143)
                 // el que va primero brilla un 30 % más
                 brillo: (r.estado === "carrera" || r.estado === "fin") && r.posiciones[0] === r.enCarrera[index] ? 0.3 : 0
             }
@@ -718,7 +686,7 @@ Item {
                     if (r.estado === "eligiendo") return r.listosTodos ? "¡Apostaron todos! Ya largan…" : "Apuestas abiertas"
                     if (r.estado === "cuenta") return String(r.cuenta)
                     if (r.orden.length > 0) return "¡Ganó el " + r.ganadorNum + "!"
-                    return r.vueltaPuntero === r.vueltas ? "¡Última vuelta!" : "Vuelta " + r.vueltaPuntero + " de " + r.vueltas
+                    return "¡Largaron!  Faltan " + Math.round(r.metrosFaltan) + " m"
                 }
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
@@ -740,7 +708,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 color: "white"; font.bold: true; font.pixelSize: r.fs
-                text: r.apuestas.map(a => a.nombre + " → " + a.auto + " (" + a.monto + ")").join("   ")
+                text: r.apuestas.map(a => a.nombre + " → " + a.caballo + " (" + a.monto + ")").join("   ")
                 Accessible.role: Accessible.StaticText
                 Accessible.name: "Apuestas: " + text
             }
@@ -767,7 +735,7 @@ Item {
         }
     }
 
-    // ---------- Panel de abajo: largar, música y la dirección para apostar ----------
+    // ---------- Panel de abajo: elegir caballo y largar ----------
     Rectangle {
         visible: r.estado === "eligiendo"
         anchors.left: parent.left
@@ -795,6 +763,12 @@ Item {
                     texto: r.musicaOn ? "♪ Música: sí" : "♪ Música: no"
                     nombre: r.musicaOn ? "Música encendida. Tocar para apagar" : "Música apagada. Tocar para encender"
                     onClick: r.musicaOn = !r.musicaOn
+                }
+                BotonG {
+                    tam: r.fs * 0.5
+                    texto: "☰ Menú"
+                    nombre: "Volver al menú para elegir carrera de caballos o de autos"
+                    onClick: { try { if (r.http) r.http.detener() } catch (e) {} ; r.volverMenu() }
                 }
                 BotonG { tam: r.fs * 0.5; texto: "Salir"; onClick: Qt.quit() }
             }
@@ -833,16 +807,16 @@ Item {
                 model: r.apuestas
                 delegate: Row {
                     required property var modelData
-                    readonly property int puesto: r.posiciones.indexOf(modelData.auto) + 1
+                    readonly property int puesto: r.posiciones.indexOf(modelData.caballo) + 1
                     spacing: r.fs * 0.35
                     Rectangle {
                         width: r.fs * 0.8; height: width; radius: width / 2
                         anchors.verticalCenter: parent.verticalCenter
-                        color: r.colores[modelData.auto - 1]; border.color: "white"; border.width: 2
+                        color: r.colores[modelData.caballo - 1]; border.color: "white"; border.width: 2
                     }
                     Text {
                         color: "white"; font.bold: true; font.pixelSize: r.fs
-                        text: modelData.nombre + " → " + modelData.auto + " (" + modelData.monto + ")"
+                        text: modelData.nombre + " → " + modelData.caballo + " (" + modelData.monto + ")"
                               + (r.estado === "carrera" ? "  va " + puesto + "º" : "")
                         Accessible.role: Accessible.StaticText; Accessible.name: text
                     }
@@ -945,10 +919,9 @@ Item {
 
     onEstadoChanged: {
         if (estado !== "fin") return
-        motor.stop()
         liquidar()
         if (orden.length > 0 && apuestas.length > 0) {
-            let g = apuestas.filter(a => a.auto === ganadorNum).map(a => a.nombre)
+            let g = apuestas.filter(a => a.caballo === ganadorNum).map(a => a.nombre)
             let t = g.length > 0 ? "Ganaron: " + g.join(", ") + "." : "Nadie le acertó al ganador."
             for (const n of perdieron) t += " " + n + " perdió."
             if (campeon !== "") t += " ¡" + campeon + " ganó el torneo!"

@@ -1,8 +1,8 @@
 import QtQuick
 
 // Lanzador mínimo (solo QtQuick, para que nunca falle).
-// Carga Carrera.qml (carrera de 5 autos). Si esa carga falla, Runik no se cierra:
-// el error de QML se muestra acá y se puede copiar.
+// Al iniciar pregunta qué carrera jugar: caballos (CarreraCaballos.qml) o autos (CarreraAutos.qml).
+// Si la carga falla, Runik no se cierra: el error de QML se muestra acá y se puede copiar.
 
 Window {
     id: w
@@ -10,12 +10,14 @@ Window {
     width: Qt.platform.os === 'android' ? Screen.width : 1280
     height: Qt.platform.os === 'android' ? Screen.height : 720
     color: "black"
-    title: "Carrera de autos"
+    title: juego === "autos" ? "Carrera de autos" : (juego === "caballos" ? "Carrera de caballos" : "Carreras")
 
+    property string juego: ""            // "", "caballos" o "autos"
     property string errorCarga: ""
     property bool verLog: false
     property real fs: Math.max(12, Math.min(width, height) * 0.03)
     property var app: null
+    property var comp: null
 
     function mensajes() {
         try {
@@ -29,24 +31,42 @@ Window {
         } catch (e) { return "(no hay registro de mensajes disponible)" }
     }
 
+    function archivo() { return juego === "autos" ? "CarreraAutos.qml" : "CarreraCaballos.qml" }
+
+    function elegir(j) { juego = j; cargar() }
+
     function cargar() {
         errorCarga = ""
         if (app) { app.destroy(); app = null }
-        let c = Qt.createComponent("Carrera.qml")
+        comp = Qt.createComponent(archivo())
+        if (comp.status === Component.Loading) comp.statusChanged.connect(crear)
+        else crear()
+    }
+    function crear() {
+        let c = comp
+        if (!c || c.status === Component.Loading) return
         if (c.status === Component.Error) {
-            errorCarga = "Error al compilar Carrera.qml:\n\n" + c.errorString()
+            errorCarga = "Error al compilar " + archivo() + ":\n\n" + c.errorString()
             return
         }
         if (c.status !== Component.Ready) {
-            errorCarga = "Carrera.qml no quedó lista (estado " + c.status + ")"
+            errorCarga = archivo() + " no quedó lista (estado " + c.status + ")"
             return
         }
         let o = c.createObject(contenedor, { fs: Qt.binding(function() { return w.fs }) })
         if (!o) {
-            errorCarga = "Error al crear Carrera.qml:\n\n" + c.errorString() + "\n\nMensajes:\n" + mensajes()
+            errorCarga = "Error al crear " + archivo() + ":\n\n" + c.errorString() + "\n\nMensajes:\n" + mensajes()
             return
         }
+        o.volverMenu.connect(w.menu)
         app = o
+    }
+    // vuelve a la pantalla de elegir juego
+    function menu() {
+        if (app) { app.destroy(); app = null }
+        errorCarga = ""
+        verLog = false
+        juego = ""
     }
 
     Item {
@@ -54,7 +74,30 @@ Window {
         anchors.fill: parent
     }
 
-    Component.onCompleted: cargar()
+    // ---------- Menú: ¿qué carrera? ----------
+    Rectangle {
+        visible: w.juego === "" && w.errorCarga === ""
+        anchors.fill: parent
+        color: "black"
+        Column {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - w.fs * 2, w.fs * 26)
+            spacing: w.fs * 1.2
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: "¿Qué carrera jugamos?"
+                color: "white"; font.bold: true; font.pixelSize: w.fs * 1.8
+                Accessible.role: Accessible.Heading
+                Accessible.name: text
+            }
+            Opcion { texto: "🐎  Carrera de caballos"; detalle: "Pista recta de 1700 m"; onClick: w.elegir("caballos") }
+            Opcion { texto: "🏎  Carrera de autos"; detalle: "Circuito tipo Gálvez, 10 vueltas"; onClick: w.elegir("autos") }
+            Opcion { texto: "Salir"; onClick: Qt.quit() }
+        }
+    }
+
 
     // ---------- Panel de error / registro ----------
     Rectangle {
@@ -85,7 +128,8 @@ Window {
             Row {
                 spacing: w.fs * 0.5
                 Boton { fs: w.fs; texto: "Copiar"; onClick: { try { clipboard.setText(txtErr.text) } catch (e) {} ; txtErr.selectAll(); txtErr.copy() } }
-                Boton { fs: w.fs; texto: "Reintentar"; onClick: { w.verLog = false; w.cargar() } }
+                Boton { fs: w.fs; texto: "Reintentar"; visible: w.juego !== ""; onClick: { w.verLog = false; w.cargar() } }
+                Boton { fs: w.fs; texto: "Menú"; onClick: w.menu() }
                 Boton { fs: w.fs; texto: "Cerrar"; visible: w.errorCarga === ""; onClick: w.verLog = false }
                 Boton { fs: w.fs; texto: "Salir"; onClick: Qt.quit() }
             }
@@ -114,7 +158,7 @@ Window {
 
     // Botoncito para ver el registro aunque la app haya cargado
     Rectangle {
-        visible: w.errorCarga === "" && !w.verLog && !(typeof ventana !== "undefined" && ventana.pip)
+        visible: w.juego !== "" && w.errorCarga === "" && !w.verLog && !(typeof ventana !== "undefined" && ventana.pip)
         z: 999
         width: w.fs * 2.2; height: width; radius: width / 2
         anchors.right: parent.right
@@ -128,6 +172,33 @@ Window {
         Accessible.role: Accessible.Button
         Accessible.name: "Ver registro de mensajes"
         Accessible.onPressAction: w.verLog = true
+    }
+
+    // botón grande del menú: texto blanco en negrita sobre negro, borde blanco
+    component Opcion: Rectangle {
+        id: op
+        property string texto: ""
+        property string detalle: ""
+        signal click()
+        width: parent ? parent.width : 300
+        height: col.implicitHeight + w.fs * 1.4
+        radius: w.fs * 0.5
+        color: maO.pressed ? "#303030" : "black"
+        border.color: "white"; border.width: 3
+        Column {
+            id: col
+            anchors.centerIn: parent
+            width: parent.width - w.fs
+            spacing: w.fs * 0.2
+            Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                   text: op.texto; color: "white"; font.bold: true; font.pixelSize: w.fs * 1.4; Accessible.ignored: true }
+            Text { visible: op.detalle !== ""; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                   text: op.detalle; color: "#ffd040"; font.bold: true; font.pixelSize: w.fs * 0.9; Accessible.ignored: true }
+        }
+        MouseArea { id: maO; anchors.fill: parent; onClicked: op.click() }
+        Accessible.role: Accessible.Button
+        Accessible.name: op.texto + (op.detalle !== "" ? ". " + op.detalle : "")
+        Accessible.onPressAction: op.click()
     }
 
     component Boton: Rectangle {
