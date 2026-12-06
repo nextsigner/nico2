@@ -57,15 +57,15 @@
   <div id="faltan" class="msg"></div>
   <label>Apuestas de esta carrera</label>
   <ul id="apuestas"></ul>
-  <p style="font-size:20px">Si tu caballo gana, cobrás 5 veces lo que apostaste. Con 0 fichas quedás afuera; el primero que llega a 1000 gana el torneo.</p>
+  <p style="font-size:20px">Si tu caballo gana, cobrás 5 veces lo que apostaste; si sale 2º, te devuelven lo apostado. Con 0 fichas quedás afuera; el primero que llega a 500 gana el torneo.</p>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
-let caballo = 0, monto = 10, ultimo = null, enviando = false;
+let caballo = 0, monto = 20, ultimo = null, enviando = false;
 // El nombre solo se manda cuando está confirmado (Entrar, Enter o salir del campo),
 // así la carrera no cuenta como "en línea" nombres a medio escribir.
 let nombreOk = localStorage.getItem("nombre") || "";
-const MONTOS = [10, 20, 50, 100, "todo"];
+const MONTOS = [20, 40, 60, 100, "todo"];
 let misFichas = 100;
 
 $("nombre").value = nombreOk;
@@ -172,7 +172,8 @@ function pintar(d) {
   const res = $("resultado");
   let html = "";
   if (d.estado === "fin") {
-    if (yo.resultado) html += yo.resultado.gano ? `<div class="bien">¡Ganaste ${yo.resultado.cambio} fichas!</div>` : `<div class="mal">Perdiste ${-yo.resultado.cambio} fichas</div>`;
+    if (yo.resultado) html += yo.resultado.gano ? `<div class="bien">¡Ganaste ${yo.resultado.cambio} fichas!</div>`
+                              : (yo.resultado.segundo ? `<div class="bien">Salió 2º: te devolvieron lo apostado</div>` : `<div class="mal">Perdiste ${-yo.resultado.cambio} fichas</div>`);
     for (const n of d.perdieron || []) html += `<div class="mal" style="font-size:32px">"${esc(n.toUpperCase())}" PERDIÓ</div>`;
     if (d.campeon) {
       html += `<div class="bien" style="font-size:40px">"${esc(d.campeon.toUpperCase())}" GANÓ</div><div style="margin-top:8px">Tabla de posiciones</div><ul>`

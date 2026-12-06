@@ -17,7 +17,7 @@ En Runik abrí `https://github.com/nextsigner/nico2`.
 
 1. En el celular, abajo aparece la dirección para apostar (ej. `192.168.1.40:8080`).
 2. Cada jugador la abre en su navegador, pone su nombre, toca **Entrar** y apuesta
-   (10, 20, 50, 100 o **Todo**) a uno de los 5 caballos o autos que corren.
+   (20, 40, 60, 100 o **Todo**) a uno de los 5 caballos o autos que corren.
 3. Cuando apostaron todos los conectados, la carrera larga sola (cuenta 3, 2, 1 y disparo).
    Si no hay nadie conectado, se larga con **▶ Largar**.
 4. Durante la carrera un cuadro abajo muestra las apuestas y en qué puesto va cada uno.
@@ -34,10 +34,11 @@ Los jugadores tienen que estar en la misma red Wi-Fi que el celular.
 
 ### Torneo
 
-- Cada jugador empieza con 100 fichas. Si su caballo o auto gana, cobra 5 veces lo apostado.
+- Cada jugador empieza con 100 fichas. Si su caballo o auto gana, cobra 5 veces lo apostado;
+  si sale 2º, se le devuelve lo apostado.
 - Con 0 fichas aparece **"FULANO" PERDIÓ** y queda afuera: ya no hace falta su apuesta para largar.
-- Si queda un solo jugador con fichas, ese gana sin llegar a 1000.
-- El primero que llega a 1000 fichas: **"FULANO" GANÓ** y se muestra la tabla de posiciones
+- Si queda un solo jugador con fichas, ese gana sin llegar a 500.
+- El primero que llega a 500 fichas: **"FULANO" GANÓ** y se muestra la tabla de posiciones
   con todos los jugadores en línea y sus fichas. La carrera siguiente empieza un torneo nuevo.
 
 ### Caballos

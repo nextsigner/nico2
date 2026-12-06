@@ -7,7 +7,8 @@ import QtMultimedia
 // Cada caballo cambia de velocidad al azar durante la carrera y tiene un remate final
 // propio, así que el ganador sale aleatorio. Las apuestas se hacen solo por la web.
 // Torneo: cada jugador empieza con 100 fichas; con 0 queda afuera ("PERDIÓ") y el
-// primero que llega a 1000 gana el torneo ("GANÓ") y se muestra la tabla.
+// primero que llega a 500 gana el torneo ("GANÓ") y se muestra la tabla.
+// Si el que apostaste sale 2º, te devuelve lo apostado.
 // Apuestas desde cualquier navegador de la red: la app levanta un servidor HTTP (Runik,
 // import runik.ServidorHttp) que sirve web/index.html y responde /api/estado y /api/apostar.
 
@@ -38,6 +39,7 @@ Item {
                                     "#8a4a2a", "#c08070", "#f0d080", "#8a7a60", "#f4f4f4"]
     property var enCarrera: [1, 2, 3, 4, 5]     // número de caballo en cada carril (0..4)
     readonly property int ganadorNum: orden.length > 0 ? enCarrera[orden[0]] : 0
+    readonly property int segundoNum: orden.length > 1 ? enCarrera[orden[1]] : 0
     function nombreDe(n) { return nombres[n - 1] }
     function sortear() {
         // 5 de los 10 caballos, en carriles mezclados
@@ -59,9 +61,9 @@ Item {
     property var jugadores: ({})                // nombre -> fichas
     property var apuestas: []                   // {nombre, caballo, monto}
     property var resultados: ({})               // nombre -> {gano, cambio}
-    readonly property var montosValidos: [10, 20, 50, 100]   // o "todo" (todas las fichas)
-    readonly property int fichasMeta: 1000
-    property string campeon: ""                 // quien llegó a 1000 fichas (fin del torneo)
+    readonly property var montosValidos: [20, 40, 60, 100]   // o "todo" (todas las fichas)
+    readonly property int fichasMeta: 500
+    property string campeon: ""                 // quien llegó a 500 fichas (fin del torneo)
     property var perdieron: []                  // quienes quedaron en 0 en la última carrera
     property var tabla: []                      // {nombre, fichas} ordenada, al haber campeón
     property int segOtra: 10                    // cuenta para la próxima carrera automática
@@ -286,15 +288,17 @@ Item {
         let j = Object.assign({}, jugadores), res = {}
         for (const a of apuestas) {
             let gano = a.caballo === ganadorNum
-            let cambio = gano ? a.monto * 4 : -a.monto      // cobra 5 veces lo apostado
+            let segundo = !gano && a.caballo === segundoNum
+            // gana: cobra 5 veces lo apostado; 2º: se le devuelve lo apostado; si no, lo pierde
+            let cambio = gano ? a.monto * 4 : (segundo ? 0 : -a.monto)
             j[a.nombre] = Math.max(0, fichasDe(a.nombre) + cambio)
-            res[a.nombre] = { gano: gano, cambio: cambio }
+            res[a.nombre] = { gano: gano, segundo: segundo, cambio: cambio }
         }
         jugadores = j
         resultados = res
         // quienes quedaron en 0 fichas: PERDIÓ (ya no hace falta su apuesta para largar)
         perdieron = apuestas.filter(a => j[a.nombre] <= 0).map(a => a.nombre)
-        // el que llegó a 1000 (si llegan varios, el que más tiene): GANÓ el torneo
+        // el que llegó a 500 (si llegan varios, el que más tiene): GANÓ el torneo
         let mejor = ""
         for (const n in j) if (j[n] >= fichasMeta && (mejor === "" || j[n] > j[mejor])) mejor = n
         // o si queda un solo jugador con fichas (de 2 o más que jugaron el torneo), gana ese
@@ -864,9 +868,9 @@ Item {
                     required property var modelData
                     readonly property var rr: r.resultados[modelData.nombre]
                     width: res.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
-                    color: rr && rr.gano ? "#80ff80" : "#ffb080"
+                    color: rr && rr.gano ? "#80ff80" : (rr && rr.segundo ? "#80c0ff" : "#ffb080")
                     font.bold: true; font.pixelSize: r.fs
-                    text: modelData.nombre + (rr ? (rr.gano ? " ganó " + rr.cambio : " perdió " + (-rr.cambio)) : "")
+                    text: modelData.nombre + (rr ? (rr.gano ? " ganó " + rr.cambio : (rr.segundo ? " recuperó " + modelData.monto + " (salió 2º)" : " perdió " + (-rr.cambio))) : "")
                           + " · tiene " + r.fichasDe(modelData.nombre)
                     Accessible.role: Accessible.StaticText; Accessible.name: text
                 }
@@ -923,6 +927,8 @@ Item {
         if (orden.length > 0 && apuestas.length > 0) {
             let g = apuestas.filter(a => a.caballo === ganadorNum).map(a => a.nombre)
             let t = g.length > 0 ? "Ganaron: " + g.join(", ") + "." : "Nadie le acertó al ganador."
+            let rec = apuestas.filter(a => a.caballo === segundoNum && a.caballo !== ganadorNum).map(a => a.nombre)
+            if (rec.length > 0) t += " Recuperan lo apostado: " + rec.join(", ") + "."
             for (const n of perdieron) t += " " + n + " perdió."
             if (campeon !== "") t += " ¡" + campeon + " ganó el torneo!"
             decir(t)
