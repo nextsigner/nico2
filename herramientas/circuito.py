@@ -87,9 +87,9 @@ ang = np.unwrap(np.arctan2(TZ, TX))
 kap = np.abs(np.gradient(ang)) / paso                     # curvatura (1 / radio)
 kap = gaussian_filter1d(kap, 2, mode='wrap')
 R = 1 / np.maximum(kap, 1e-6)
-fv = 0.6 + 0.65 * np.clip((R - 150) / 1350, 0, 1)        # 0,6 en la curva más cerrada, 1,25 en recta
-# frena antes de la curva (mira 200 unidades adelante) y lo suaviza
-ad = int(200 / paso)
+fv = 0.2 + 1.05 * np.clip((R - 150) / 1350, 0, 1)        # muy lento en las curvas cerradas, rápido en las rectas
+# frena antes de la curva (mira 250 unidades adelante) y lo suaviza
+ad = int(250 / paso)
 fv = np.array([fv[[(i + k) % len(fv) for k in range(ad + 1)]].min() for i in range(len(fv))])
 fv = gaussian_filter1d(fv, 4, mode='wrap')
 fv *= np.mean(1 / fv)                                     # la vuelta tarda lo mismo que a velocidad pareja
