@@ -121,13 +121,13 @@ Node {
         Pata { position: Qt.vector3d(0, 31, -33); nombre: "traDer"; ang: c.td; rodilla: Qt.vector3d(0, -14, -1.34) }
 
         // jinete agachado sobre la montura (el de Meshy AI, doblado con herramientas/jinete.py;
-        // mallas en metros: escala 1 m = 33 unidades). Se mueve menos que el caballo: compensa
+        // mallas en metros: escala 1 m = 40 unidades, un 20 % más grande que a escala real para que se vea mejor). Se mueve menos que el caballo: compensa
         // parte del hamaque y del sube y baja.
         Node {
             visible: c.conJinete
-            position: Qt.vector3d(0, 59 - c.subeBaja * 0.5, -4)
+            position: Qt.vector3d(0, 60 - c.subeBaja * 0.5, -4)
             eulerRotation.x: -c.hamaca * 0.7
-            scale: Qt.vector3d(33, 33, 33)
+            scale: Qt.vector3d(40, 40, 40)
             Model { source: Qt.resolvedUrl("caballo/jinete.mesh"); materials: [ropaJinete] }
         }
     }
