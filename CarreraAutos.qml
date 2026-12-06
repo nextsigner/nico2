@@ -120,6 +120,44 @@ Item {
 
     // desplazamiento del carril i hacia la izquierda de la línea central (el 2 va por el medio)
     function desvioCarril(i) { return (i - 2) * anchoCarril }
+
+    // ---------- Carriles: los autos cambian de carril para pasar ----------
+    // Cada auto tiene un carril objetivo (0..4) y un desvío lateral que se mueve suave hacia él.
+    // Solo cambia si el carril de al lado está libre (nadie ahí ni yendo ahí, desde un auto y
+    // medio atrás hasta un auto y medio adelante). Si alguien lo frena adelante y no puede
+    // pasar, va detrás (nunca se pisan).
+    readonly property real largoAuto: 109
+    readonly property real distSegura: 118          // de trompa a trompa, en el mismo carril
+    property var desvios: [-100, -50, 0, 50, 100]   // desvío lateral actual de cada auto
+    property var carrilObj: [0, 1, 2, 3, 4]
+    property var latVel: [0, 0, 0, 0, 0]            // velocidad lateral (para inclinar el auto al cambiar)
+    property var proxCambio: [3, 3, 3, 3, 3]        // segundos hasta pensar un cambio "por gusto"
+    function carrilesReiniciar() {
+        desvios = [-100, -50, 0, 50, 100]; carrilObj = [0, 1, 2, 3, 4]; latVel = [0, 0, 0, 0, 0]
+        proxCambio = [0, 0, 0, 0, 0].map(() => 2 + 4 * Math.random())
+    }
+    // los carriles que ocupa (o va a ocupar) el auto j
+    function ocupa(j, d, c, L) {
+        let actual = Math.round(d[j] / anchoCarril) + 2
+        return c[j] === L || actual === L || Math.abs(d[j] - desvioCarril(L)) < 46
+    }
+    function carrilLibre(i, L, s, d, c) {
+        if (L < 0 || L > 4) return false
+        for (let j = 0; j < 5; j++) {
+            if (j === i) continue
+            if (Math.abs(s[j] - s[i]) < largoAuto * 1.5 && ocupa(j, d, c, L)) return false
+        }
+        return true
+    }
+    // el auto que tiene adelante en su franja (o -1), y a qué distancia
+    function adelante(i, s, d) {
+        let k = -1, gap = 1e9
+        for (let j = 0; j < 5; j++) {
+            if (j === i || s[j] <= s[i]) continue
+            if (Math.abs(d[j] - d[i]) < 48 && s[j] - s[i] < gap) { gap = s[j] - s[i]; k = j }
+        }
+        return { k: k, gap: gap }
+    }
     // punto de la línea central a una distancia s de la largada: {x, z, tx, tz} (t = dirección)
     function punto(s) {
         let n = Circ.X.length
@@ -143,9 +181,11 @@ Item {
     }
     // posición y rumbo del centro del auto del carril i: {x, z, tx, tz, yaw}
     function posAuto(i, s) {
-        let p = punto(s - medioAuto), o = desvioCarril(i)
+        let p = punto(s - medioAuto), o = desvios[i]
         // izquierda = (tz, -tx)
-        return { x: p.x + p.tz * o, z: p.z - p.tx * o, tx: p.tx, tz: p.tz, yaw: Math.atan2(p.tx, p.tz) * 180 / Math.PI }
+        // al cambiar de carril gira un poco hacia donde va
+        let giro = Math.atan2(latVel[i], Math.max(150, vs[i])) * 180 / Math.PI
+        return { x: p.x + p.tz * o, z: p.z - p.tx * o, tx: p.tx, tz: p.tz, yaw: Math.atan2(p.tx, p.tz) * 180 / Math.PI + giro }
     }
 
     // ---------- Cámara ----------
@@ -461,6 +501,7 @@ Item {
         cancion = (cancion + 1) % canciones.length
         musica.play()
         ss = [0, 0, 0, 0, 0]
+        carrilesReiniciar()
         vs = [0, 0, 0, 0, 0]
         vueltaPuntero = 1
         motor.stop()
@@ -508,6 +549,7 @@ Item {
             remate[i] = 0.96 + 0.08 * Math.random()
         }
         relatoReiniciar()
+        carrilesReiniciar()
         cuenta = 3
         estado = "cuenta"
         decir("3", true)
@@ -540,6 +582,7 @@ Item {
             kVel += (kObj - kVel) * Math.min(1, dt * 2)
         }
         let o = orden
+        let s0 = s.slice()
         for (let i = 0; i < 5; i++) {
             let meta
             if (!llego[i]) {
@@ -550,14 +593,78 @@ Item {
                 }
                 meta = objetivo[i] * (s[i] > largo * 0.85 ? remate[i] : 1)    // remate en la última vuelta y media
             } else {
-                meta = 0
+                // ya cruzó: sigue andando hasta que lleguen todos (así no se le vienen encima), después frena
+                meta = o.length < 5 ? objetivo[i] : 0
             }
-            v[i] += (meta - v[i]) * Math.min(1, dt * (llego[i] ? 0.8 : 1.2))
+            v[i] += (meta - v[i]) * Math.min(1, dt * (meta === 0 ? 0.8 : 1.2))
             // en las curvas va más despacio y en las rectas más rápido (circuito.js: FV)
-            let avance = v[i] * kVel * factorVel(s[i]) * dt
-            s[i] += avance
+            s[i] += v[i] * kVel * factorVel(s[i]) * dt
+        }
+        // nadie pisa al de adelante en su franja: del primero al último, cada uno queda detrás
+        let d = desvios.slice(), c = carrilObj.slice(), lv = latVel.slice(), pc = proxCambio.slice()
+        let porS = [0, 1, 2, 3, 4].sort((a, b) => s[b] - s[a])
+        for (let a = 1; a < 5; a++) {
+            let i = porS[a]
+            for (let b = 0; b < a; b++) {
+                let j = porS[b]
+                if (Math.abs(d[j] - d[i]) < 48 && s[i] > s[j] - distSegura) {
+                    s[i] = Math.max(s0[i], s[j] - distSegura)
+                    v[i] = Math.min(v[i], v[j])
+                }
+            }
+        }
+        // cambios de carril
+        for (let i = 0; i < 5; i++) {
+            pc[i] -= dt
+            let enCambio = Math.abs(d[i] - desvioCarril(c[i])) > 2
+            if (!enCambio && orden.length < 5) {
+                let ad = adelante(i, s, d)
+                // lo frena el de adelante: busca pasar por un costado
+                let trabado = ad.k >= 0 && ad.gap < largoAuto * 2.4 && (v[i] > v[ad.k] * 1.01 || ad.gap < distSegura + 15)
+                // de vez en cuando también cambia "por gusto" (4 de cada 10 veces que lo piensa)
+                let quiere = trabado || (pc[i] <= 0 && Math.random() < 0.4)
+                if (quiere) {
+                    let lados = Math.random() < 0.5 ? [-1, 1] : [1, -1]
+                    for (const ld of lados) {
+                        let L = c[i] + ld
+                        if (carrilLibre(i, L, s, d, c)) {
+                            c[i] = L
+                            if (trabado && relSilencio > 3 && orden.length === 0 && Math.random() < 0.5) {
+                                relSilencio = 0
+                                decir(unoDe([nombreDe(enCarrera[i]) + " busca el sobrepaso",
+                                             nombreDe(enCarrera[i]) + " se abre para pasar a " + nombreDe(enCarrera[ad.k])]), false, "relato")
+                            }
+                            break
+                        }
+                    }
+                }
+                if (pc[i] <= 0) pc[i] = 4 + 6 * Math.random()
+            }
+            // si mientras cambia aparece otro al lado (muy cerca), vuelve a su carril
+            if (enCambio) {
+                for (let j = 0; j < 5; j++) {
+                    if (j === i || Math.abs(s[j] - s[i]) >= distSegura) continue
+                    let haciaJ = (desvioCarril(c[i]) - d[i]) * (d[j] - d[i]) > 0
+                    if (haciaJ && Math.abs(d[j] - d[i]) < 58) {
+                        let u = d[i] / anchoCarril + 2
+                        c[i] = Math.max(0, Math.min(4, d[j] > d[i] ? Math.floor(u) : Math.ceil(u)))
+                        break
+                    }
+                }
+            }
+            // se mueve de costado, suave (unos 1,2 s para cambiar de carril)
+            let obj = desvioCarril(c[i])
+            let lvObj = Math.max(-55, Math.min(55, (obj - d[i]) * 3))
+            lv[i] += (lvObj - lv[i]) * Math.min(1, dt * 5)
+            let antesD = d[i]
+            d[i] += lv[i] * dt
+            // sin pasarse del carril
+            if ((obj - antesD) * (obj - d[i]) <= 0 || (Math.abs(obj - d[i]) < 0.5 && Math.abs(lv[i]) < 3)) { d[i] = obj; lv[i] = 0 }
+        }
+        desvios = d; carrilObj = c; latVel = lv; proxCambio = pc
+        for (let i = 0; i < 5; i++) {
             // las ruedas giran según lo que recorre el auto
-            g[i] = (g[i] + avance / radioRueda * 180 / Math.PI) % 360
+            g[i] = (g[i] + (s[i] - s0[i]) / radioRueda * 180 / Math.PI) % 360
             if (!llego[i] && s[i] >= largo) {
                 llego[i] = true
                 o = o.concat([i])

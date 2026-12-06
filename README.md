@@ -89,6 +89,10 @@ ganador se dicen en el momento.
   `circuito.js` (la línea central y el minimapa), `pista/` (asfalto, líneas, pianos, llegada,
   gradas y techo) y `gradas/publico_autos.xml`. Una vuelta mide unos 830 m a escala del auto.
   El avance de cada auto se mide sobre la línea central, así que ningún carril tiene ventaja.
+  Los autos cambian de carril para pasar: si el de adelante los frena buscan un costado, y a
+  veces cambian por gusto. Solo cambian si el carril de al lado está libre (nadie al lado ni
+  yendo para ahí); si no pueden pasar, van detrás. Nunca se pisan. En 1500 carreras simuladas
+  cada carril de largada ganó cerca del 20 %.
   Los autos frenan en las curvas y aceleran en las rectas (`FV` en `circuito.js`, calculado
   según lo cerrada que es cada curva, con la vuelta durando lo mismo). La cámara sigue un
   camino alisado del circuito (`CX`, `CZ`), así no da tirones en las curvas cerradas.
