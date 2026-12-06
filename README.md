@@ -19,7 +19,8 @@ En Runik abrí `https://github.com/nextsigner/nico2`.
 2. Cada jugador la abre en su navegador, pone su nombre, toca **Entrar** y apuesta
    (20, 40, 60, 100 o **Todo**) a uno de los 5 caballos o autos que corren.
 3. Cuando apostaron todos los conectados hay una pausa de 5 segundos para corregir la apuesta
-   (si alguien la cambia, vuelve a 5); después la carrera larga sola (cuenta 3, 2, 1 y disparo).
+   (si alguien la cambia, vuelve a 5); después la carrera larga sola (cuenta 3, 2, 1 y disparo; en autos, con un semáforo en el
+   medio de la pantalla: 3 luces rojas con un pitido cada una y la verde para largar).
    Si no hay nadie conectado, se larga con **▶ Largar**.
 4. Durante la carrera un cuadro abajo muestra las apuestas y en qué puesto va cada uno.
    En la de autos, arriba se ve en qué vuelta va el puntero (se anuncia cada vuelta y la

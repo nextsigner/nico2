@@ -284,15 +284,16 @@ Item {
         }
     }
 
-    // ---------- Disparo de largada (ver herramientas/disparo.py) ----------
-    // Al disparar, la música baja casi a cero 1,5 s para que el tiro se oiga bien fuerte.
+    // Al largar (luz verde), la música baja casi a cero 1,5 s para que el pitido se oiga bien fuerte.
     property bool musicaBaja: false
     Timer { id: subirMusica; interval: 1500; onTriggered: r.musicaBaja = false }
-    MediaPlayer {
-        id: disparo
-        source: Qt.resolvedUrl("sonidos/disparo.wav")
-        audioOutput: AudioOutput { device: salida.device; volume: 1.0 }
-    }
+    // ---------- Semáforo de largada: un pitido por cada luz roja y otro para la verde ----------
+    // (ver herramientas/semaforo.py)
+    MediaPlayer { id: pitidoRojo; source: Qt.resolvedUrl("sonidos/rojo.wav"); audioOutput: AudioOutput { device: salida.device; volume: 1.0 } }
+    MediaPlayer { id: pitidoVerde; source: Qt.resolvedUrl("sonidos/verde.wav"); audioOutput: AudioOutput { device: salida.device; volume: 1.0 } }
+    function pitar(p) { p.stop(); p.play() }
+    property int luces: 0              // 0 apagado, 1..3 rojas encendidas, 4 verde (largaron)
+    Timer { id: apagarSemaforo; interval: 1500; onTriggered: r.luces = 0 }
     // ---------- Ruido de los motores durante la carrera (ver herramientas/motor.py) ----------
     MediaPlayer {
         id: motor
@@ -562,9 +563,11 @@ Item {
         }
         relatoReiniciar()
         carrilesReiniciar()
+        luces = 0
         cuenta = 3
         estado = "cuenta"
         decir("3", true)
+        luces = 1; apagarSemaforo.stop(); pitar(pitidoRojo)
         reloj.restart()
     }
     Timer {
@@ -573,8 +576,12 @@ Item {
         repeat: true
         onTriggered: {
             r.cuenta--
-            if (r.cuenta > 0) { r.decir(String(r.cuenta), true) }
-            else { stop(); r.musicaBaja = true; subirMusica.restart(); disparo.stop(); disparo.play(); motor.play(); r.estado = "carrera"; r.decir("¡Largaron!", true) }
+            if (r.cuenta > 0) { r.decir(String(r.cuenta), true); r.luces = 4 - r.cuenta; r.pitar(pitidoRojo) }
+            else {
+                stop(); r.musicaBaja = true; subirMusica.restart()
+                r.luces = 4; r.pitar(pitidoVerde); apagarSemaforo.restart()     // verde: ¡largaron!
+                motor.play(); r.estado = "carrera"; r.decir("¡Largaron!", true)
+            }
         }
     }
 
@@ -1042,6 +1049,47 @@ Item {
                 text: r.ranking
                 Accessible.role: Accessible.StaticText
                 Accessible.name: "Posiciones: " + text
+            }
+        }
+    }
+
+    // ---------- Semáforo en el medio de la pantalla (horizontal, unos 30 % de la ventana) ----------
+    Rectangle {
+        id: semaforo
+        visible: r.luces > 0
+        // 30 % del área de la ventana, 3 veces más ancho que alto (sin pasarse del ancho)
+        width: Math.min(r.width * 0.94, Math.sqrt(0.3 * r.width * r.height * 3))
+        height: width / 3
+        anchors.centerIn: parent
+        z: 50
+        radius: height * 0.18
+        color: "#ee0c0c0c"
+        border.color: "white"; border.width: 4
+        Accessible.role: Accessible.StaticText
+        Accessible.name: r.luces === 4 ? "Semáforo en verde. ¡Largaron!" : "Semáforo: " + r.luces + " luces rojas"
+        Row {
+            anchors.centerIn: parent
+            spacing: semaforo.width * 0.04
+            Repeater {
+                model: 4
+                delegate: Rectangle {
+                    required property int index
+                    readonly property bool roja: r.luces < 4 && index < r.luces
+                    readonly property bool verde: r.luces === 4
+                    width: semaforo.height * 0.66; height: width; radius: width / 2
+                    color: verde ? "#20e040" : (roja ? "#ff2020" : "#3a1a1a")
+                    border.color: verde ? "#b0ffb0" : (roja ? "#ffb0b0" : "#555555")
+                    border.width: 3
+                    // brillo alrededor de la luz encendida
+                    Rectangle {
+                        visible: parent.roja || parent.verde
+                        anchors.centerIn: parent
+                        width: parent.width * 1.25; height: width; radius: width / 2
+                        color: "transparent"
+                        border.color: parent.verde ? "#6020e040" : "#60ff2020"
+                        border.width: parent.width * 0.1
+                    }
+                }
             }
         }
     }
