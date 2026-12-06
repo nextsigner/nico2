@@ -173,6 +173,17 @@ Item {
         let i = Math.floor(u) % n, f = u - Math.floor(u)
         return Circ.FV[i] + (Circ.FV[(i + 1) % n] - Circ.FV[i]) * f
     }
+    // curvatura con signo en s (positiva = dobla a la izquierda)
+    function curva(s) {
+        let n = Circ.KC.length, u = (((s % Circ.largo) + Circ.largo) % Circ.largo) / Circ.paso
+        let i = Math.floor(u) % n, f = u - Math.floor(u)
+        return Circ.KC[i] + (Circ.KC[(i + 1) % n] - Circ.KC[i]) * f
+    }
+    // por la cuerda (adentro de la curva) se recorre menos camino: avanza más; por afuera, menos
+    // (se le resta la curvatura media, así en una vuelta entera ningún carril gana ni pierde:
+    // la ventaja es solo para adelantar en las curvas)
+    readonly property real kcMedia: { let t = 0; for (let k = 0; k < Circ.KC.length; k++) t += Circ.KC[k]; return t / Circ.KC.length }
+    function factorLinea(s, d) { return Math.max(0.85, Math.min(1.18, 1 + 0.3 * (curva(s) - kcMedia) * d)) }
     // punto del camino de la cámara (la línea central alisada): {x, z}
     function puntoCam(s) {
         let n = Circ.CX.length, u = (((s % Circ.largo) + Circ.largo) % Circ.largo) / Circ.paso
@@ -598,7 +609,8 @@ Item {
             }
             v[i] += (meta - v[i]) * Math.min(1, dt * (meta === 0 ? 0.8 : 1.2))
             // en las curvas va más despacio y en las rectas más rápido (circuito.js: FV)
-            s[i] += v[i] * kVel * factorVel(s[i]) * dt
+            // y por adentro de la curva gana terreno (factorLinea)
+            s[i] += v[i] * kVel * factorVel(s[i]) * factorLinea(s[i], desvios[i]) * dt
         }
         // nadie pisa al de adelante en su franja: del primero al último, cada uno queda detrás
         let d = desvios.slice(), c = carrilObj.slice(), lv = latVel.slice(), pc = proxCambio.slice()
@@ -619,26 +631,34 @@ Item {
             let enCambio = Math.abs(d[i] - desvioCarril(c[i])) > 2
             if (!enCambio && orden.length < 5) {
                 let ad = adelante(i, s, d)
-                // lo frena el de adelante: busca pasar por un costado
-                let trabado = ad.k >= 0 && ad.gap < largoAuto * 2.4 && (v[i] > v[ad.k] * 1.01 || ad.gap < distSegura + 15)
-                // de vez en cuando también cambia "por gusto" (4 de cada 10 veces que lo piensa)
-                let quiere = trabado || (pc[i] <= 0 && Math.random() < 0.4)
+                // curva que viene: hacia qué lado está la cuerda (+1 = carriles altos, -1 = bajos, 0 = recta)
+                let kAd = curva(s[i] + 260)
+                let adentro = Math.abs(kAd) > 1 / 1100 ? (kAd > 0 ? 1 : -1) : 0
+                // lo frena el de adelante (o lo alcanza): busca pasar por un costado
+                let trabado = ad.k >= 0 && ad.gap < largoAuto * 3.5 && (v[i] > v[ad.k] * 0.99 || ad.gap < distSegura + 25)
+                // antes de una curva quiere tomar la cuerda
+                let cuerda = adentro !== 0 && c[i] + adentro >= 0 && c[i] + adentro <= 4 && Math.random() < dt * 1.5
+                // y de vez en cuando cambia "por gusto" (6 de cada 10 veces que lo piensa)
+                let quiere = trabado || cuerda || (pc[i] <= 0 && Math.random() < 0.6)
                 if (quiere) {
-                    let lados = Math.random() < 0.5 ? [-1, 1] : [1, -1]
+                    // en curva prueba primero por adentro
+                    let lados = adentro !== 0 ? [adentro, -adentro] : (Math.random() < 0.5 ? [-1, 1] : [1, -1])
+                    if (cuerda && !trabado) lados = [adentro]
                     for (const ld of lados) {
                         let L = c[i] + ld
                         if (carrilLibre(i, L, s, d, c)) {
                             c[i] = L
-                            if (trabado && relSilencio > 3 && orden.length === 0 && Math.random() < 0.5) {
+                            if (trabado && relSilencio > 2.5 && orden.length === 0 && Math.random() < 0.6) {
                                 relSilencio = 0
-                                decir(unoDe([nombreDe(enCarrera[i]) + " busca el sobrepaso",
-                                             nombreDe(enCarrera[i]) + " se abre para pasar a " + nombreDe(enCarrera[ad.k])]), false, "relato")
+                                let n1 = nombreDe(enCarrera[i]), n2 = nombreDe(enCarrera[ad.k])
+                                decir(ld === adentro ? unoDe(["¡" + n1 + " se tira por adentro!", n1 + " busca la cuerda para pasar a " + n2])
+                                                     : unoDe([n1 + " busca el sobrepaso", n1 + " se abre para pasar a " + n2]), false, "relato")
                             }
                             break
                         }
                     }
                 }
-                if (pc[i] <= 0) pc[i] = 4 + 6 * Math.random()
+                if (pc[i] <= 0) pc[i] = 2.5 + 3.5 * Math.random()
             }
             // si mientras cambia aparece otro al lado (muy cerca), vuelve a su carril
             if (enCambio) {

@@ -91,8 +91,10 @@ ganador se dicen en el momento.
   El avance de cada auto se mide sobre la línea central, así que ningún carril tiene ventaja.
   Los autos cambian de carril para pasar: si el de adelante los frena buscan un costado, y a
   veces cambian por gusto. Solo cambian si el carril de al lado está libre (nadie al lado ni
-  yendo para ahí); si no pueden pasar, van detrás. Nunca se pisan. En 1500 carreras simuladas
-  cada carril de largada ganó cerca del 20 %.
+  yendo para ahí); si no pueden pasar, van detrás. Nunca se pisan. Antes de cada curva buscan
+  la cuerda: por adentro de la curva se gana terreno y por afuera se pierde (`KC` en
+  `circuito.js`), así que ahí se dan los adelantamientos. En una vuelta entera ningún carril
+  gana ni pierde, y en las carreras simuladas cada carril de largada ganó cerca del 20 %.
   Los autos frenan en las curvas y aceleran en las rectas (`FV` en `circuito.js`, calculado
   según lo cerrada que es cada curva, con la vuelta durando lo mismo). La cámara sigue un
   camino alisado del circuito (`CX`, `CZ`), así no da tirones en las curvas cerradas.

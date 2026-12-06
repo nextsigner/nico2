@@ -94,11 +94,15 @@ fv = np.array([fv[[(i + k) % len(fv) for k in range(ad + 1)]].min() for i in ran
 fv = gaussian_filter1d(fv, 4, mode='wrap')
 fv *= np.mean(1 / fv)                                     # la vuelta tarda lo mismo que a velocidad pareja
 CX = gaussian_filter1d(X, 15, mode='wrap'); CZ = gaussian_filter1d(Z, 15, mode='wrap')
+# curvatura con signo: positiva si la curva dobla hacia la izquierda (el lado de los desvíos positivos)
+kc = gaussian_filter1d(-np.gradient(ang) / paso, 3, mode='wrap')
 with open('circuito.js', 'a') as fjs:
     fjs.write('// factor de velocidad en cada punto (menos en las curvas, más en las rectas; el promedio de 1/FV es 1)\n'
               'var FV = [%s]\n' % ','.join('%.3f' % v for v in fv) +
               '// camino de la cámara: la línea central alisada (en las curvas cerradas corta camino, sin tirones)\n'
-              'var CX = [%s]\nvar CZ = [%s]\n' % (f(CX), f(CZ)))
+              'var CX = [%s]\nvar CZ = [%s]\n' % (f(CX), f(CZ)) +
+              '// curvatura con signo (1/radio; positiva = dobla a la izquierda): adentro de la curva se gana terreno\n'
+              'var KC = [%s]\n' % ','.join('%.5f' % v for v in kc))
 print('factor velocidad: min %.2f max %.2f' % (fv.min(), fv.max()))
 
 # ---- cintas a lo largo del circuito ----
