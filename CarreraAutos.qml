@@ -5,7 +5,7 @@ import "circuito.js" as Circ
 
 // Carrera de autos: de 10 autos, en cada carrera corren 5 elegidos al azar y en
 // carriles mezclados. Circuito con la forma del Autódromo Óscar y Juan Gálvez, de 5 carriles
-// (circuito.js y pista/, ver herramientas/circuito.py); la carrera es a 5 vueltas.
+// (circuito.js y pista/, ver herramientas/circuito.py); la carrera es a 3 vueltas.
 // Cada auto cambia de velocidad al azar durante la carrera y tiene un remate final
 // propio, así que el ganador sale aleatorio. Las apuestas se hacen solo por la web.
 // Torneo: cada jugador empieza con 100 fichas; con 0 queda afuera ("PERDIÓ") y el
@@ -27,23 +27,23 @@ Item {
     // central del circuito: todos los carriles valen lo mismo.
     readonly property real anchoCarril: 50
     readonly property real medioAncho: 125
-    readonly property int vueltas: 5
+    readonly property int vueltas: 3
     readonly property real largoVuelta: Circ.largo            // unas 19700 unidades (830 m)
-    readonly property real largo: vueltas * largoVuelta     // 5 vueltas
+    readonly property real largo: vueltas * largoVuelta     // 3 vueltas
     readonly property real medioAuto: 54.5                  // del centro del auto a la trompa
     readonly property real radioRueda: 7.6
-    // duración: el ganador cruza a los 55 s reales = 50 s normales + sus últimos 2 s en
+    // duración: el ganador cruza a los 47 s reales = 42 s normales + sus últimos 2 s en
     // cámara lenta a 0,4x (5 s). Un regulador ajusta la velocidad de todo el grupo
-    // (sin cambiar quién va adelante) para que el puntero llegue a los 52 s de carrera
-    // (es lo que tardan en dar 5 vueltas a velBase, así el regulador casi no la cambia).
-    readonly property real tiempoCarrera: 52
+    // (sin cambiar quién va adelante) para que el puntero llegue a los 44 s de carrera
+    // (es lo que tardan en dar 3 vueltas a velBase, así el regulador casi no la cambia).
+    readonly property real tiempoCarrera: 44
     readonly property real lento: 0.4
     property real tCarrera: 0                   // segundos de carrera (tiempo de juego)
     property real kVel: 1                       // multiplicador de velocidad del regulador
     property real escalaTiempo: 1               // 1 normal, 0.4 cámara lenta
     property real tGanador: -1                  // tCarrera cuando cruzó el ganador
     readonly property real metrosPorUnidad: 4.6 / 109           // el auto mide 109 unidades (4,6 m)
-    readonly property real velBase: 1925        // unidades por segundo (30 % menos que antes: 2750)
+    readonly property real velBase: 1350        // unidades por segundo (2750 bajado dos veces un 30 %)
     readonly property var nombres: ["Rojo", "Azul", "Verde", "Amarillo", "Negro",
                                     "Blanco", "Naranja", "Violeta", "Celeste", "Gris"]
     readonly property var colores: ["#d01818", "#1848d0", "#18a030", "#f0c800", "#202020",
@@ -461,7 +461,7 @@ Item {
         let dt = dtReal * escalaTiempo
         tCarrera += dt
         let s = ss.slice(), v = vs.slice(), g = giros.slice()
-        // regulador: que el puntero llegue a los 52 s de carrera
+        // regulador: que el puntero llegue a los 44 s de carrera
         if (tCarrera > 3 && orden.length === 0) {
             let li = 0
             for (let i = 1; i < 5; i++) if (s[i] > s[li]) li = i
