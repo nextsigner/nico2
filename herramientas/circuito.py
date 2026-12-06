@@ -87,12 +87,19 @@ ang = np.unwrap(np.arctan2(TZ, TX))
 kap = np.abs(np.gradient(ang)) / paso                     # curvatura (1 / radio)
 kap = gaussian_filter1d(kap, 2, mode='wrap')
 R = 1 / np.maximum(kap, 1e-6)
-fv = 0.2 + 1.05 * np.clip((R - 150) / 1350, 0, 1)        # muy lento en las curvas cerradas, rápido en las rectas
-# frena antes de la curva (mira 250 unidades adelante) y lo suaviza
-ad = int(250 / paso)
-fv = np.array([fv[[(i + k) % len(fv) for k in range(ad + 1)]].min() for i in range(len(fv))])
-fv = gaussian_filter1d(fv, 4, mode='wrap')
-fv *= np.mean(1 / fv)                                     # la vuelta tarda lo mismo que a velocidad pareja
+# 0,4 en la curva más cerrada, 1,35 en recta (sin compensar: la vuelta tarda un poco más)
+fv = 0.4 + 0.95 * np.clip((R - 150) / 1350, 0, 1)
+# frena antes de la curva y acelera de a poco al salir: cada 20 unidades puede subir como mucho
+# SUBE (acelera, unas 1000 unidades de 0,4 a 1,35) y bajar como mucho BAJA (frena más rápido)
+SUBE, BAJA = 0.019, 0.045
+n = len(fv)
+for _ in range(3):
+    for i in range(n):                       # acelerar de a poco (hacia adelante)
+        fv[i] = min(fv[i], fv[i - 1] + SUBE)
+    for i in range(n - 1, -1, -1):           # frenar antes de llegar a la curva (hacia atrás)
+        fv[i] = min(fv[i], fv[(i + 1) % n] + BAJA)
+fv = gaussian_filter1d(fv, 2, mode='wrap')
+tf = float(np.mean(1 / fv))                  # cuánto más tarda la vuelta que a velocidad pareja
 CX = gaussian_filter1d(X, 15, mode='wrap'); CZ = gaussian_filter1d(Z, 15, mode='wrap')
 # curvatura con signo: positiva si la curva dobla hacia la izquierda (el lado de los desvíos positivos)
 kc = gaussian_filter1d(-np.gradient(ang) / paso, 3, mode='wrap')
@@ -102,8 +109,10 @@ with open('circuito.js', 'a') as fjs:
               '// camino de la cámara: la línea central alisada (en las curvas cerradas corta camino, sin tirones)\n'
               'var CX = [%s]\nvar CZ = [%s]\n' % (f(CX), f(CZ)) +
               '// curvatura con signo (1/radio; positiva = dobla a la izquierda): adentro de la curva se gana terreno\n'
-              'var KC = [%s]\n' % ','.join('%.5f' % v for v in kc))
-print('factor velocidad: min %.2f max %.2f' % (fv.min(), fv.max()))
+              'var KC = [%s]\n' % ','.join('%.5f' % v for v in kc) +
+              '// cuánto más tarda una vuelta con FV que a velocidad pareja (para el regulador)\n'
+              'var TF = %.4f\n' % tf)
+print('factor velocidad: min %.2f max %.2f, la vuelta tarda x%.3f' % (fv.min(), fv.max(), tf))
 
 # ---- cintas a lo largo del circuito ----
 def cinta(o0, o1, y, paso=10, s0=None, s1=None, escU=None, escV=None):

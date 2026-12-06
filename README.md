@@ -6,7 +6,7 @@ con las mismas reglas de apuestas y torneo. Al iniciar pregunta cuál jugar:
 - **🐎 Carrera de caballos** (la de [Nico](https://github.com/nextsigner/Nico)): de 10 caballos
   corren 5 en una pista recta de 1700 m. Dura 25 segundos.
 - **🏎 Carrera de autos**: de 10 autos corren 5 en un circuito con la forma del
-  **Autódromo Óscar y Juan Gálvez**, a 2 vueltas. Dura unos 53 segundos.
+  **Autódromo Óscar y Juan Gálvez**, a 2 vueltas. Dura alrededor de 1 minuto.
 
 En las dos gana uno al azar. El botón **☰ Menú** (abajo, con las apuestas abiertas) vuelve a
 la pantalla de elegir.
@@ -20,7 +20,7 @@ En Runik abrí `https://github.com/nextsigner/nico2`.
    (20, 40, 60, 100 o **Todo**) a uno de los 5 caballos o autos que corren.
 3. Cuando apostaron todos los conectados hay una pausa de 5 segundos para corregir la apuesta
    (si alguien la cambia, vuelve a 5); después la carrera larga sola (cuenta 3, 2, 1 y disparo; en autos, con un semáforo en el
-   medio de la pantalla: 3 luces rojas con un pitido cada una y la verde para largar).
+   medio de la pantalla: una roja y dos amarillas con un pitido cada una, y todas verdes para largar).
    Si no hay nadie conectado, se larga con **▶ Largar**.
 4. Durante la carrera un cuadro abajo muestra las apuestas y en qué puesto va cada uno.
    En la de autos, arriba se ve en qué vuelta va el puntero (se anuncia cada vuelta y la

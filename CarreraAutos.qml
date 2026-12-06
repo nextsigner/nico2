@@ -32,11 +32,11 @@ Item {
     readonly property real largo: vueltas * largoVuelta     // 2 vueltas
     readonly property real medioAuto: 54.5                  // del centro del auto a la trompa
     readonly property real radioRueda: 7.6
-    // duración: el ganador cruza a los 51 s reales = 49,6 s normales + su último segundo real
-    // en cámara lenta a 0,4x (0,4 s de carrera). Un regulador ajusta la velocidad de todo el grupo
-    // (sin cambiar quién va adelante) para que el puntero llegue a los 50 s de carrera
-    // (es lo que tardan en dar 2 vueltas a velBase, así el regulador casi no la cambia).
-    readonly property real tiempoCarrera: 50
+    // duración: lo que tardan en dar las vueltas a velBase, frenando en las curvas (Circ.TF), más
+    // 1 s de la largada (unos 59 s). Un regulador ajusta la velocidad de todo el grupo (sin
+    // cambiar quién va adelante) para que el puntero llegue en ese tiempo; como es el tiempo
+    // natural, casi no la cambia. El último segundo real va en cámara lenta (0,4x).
+    readonly property real tiempoCarrera: vueltas * largoVuelta * Circ.TF / velBase + 1
     readonly property real lento: 0.4
     property real tCarrera: 0                   // segundos de carrera (tiempo de juego)
     property real kVel: 1                       // multiplicador de velocidad del regulador
@@ -592,7 +592,7 @@ Item {
         let dt = dtReal * escalaTiempo
         tCarrera += dt
         let s = ss.slice(), v = vs.slice(), g = giros.slice()
-        // regulador: que el puntero llegue a los 50 s de carrera
+        // regulador: que el puntero llegue en tiempoCarrera
         if (tCarrera > 3 && orden.length === 0) {
             let li = 0
             for (let i = 1; i < 5; i++) if (s[i] > s[li]) li = i
@@ -1066,19 +1066,21 @@ Item {
         color: "#ee0c0c0c"
         border.color: "white"; border.width: 4
         Accessible.role: Accessible.StaticText
-        Accessible.name: r.luces === 4 ? "Semáforo en verde. ¡Largaron!" : "Semáforo: " + r.luces + " luces rojas"
+        Accessible.name: r.luces === 4 ? "Semáforo en verde. ¡Largaron!" : "Semáforo: " + r.luces + " luces encendidas"
         Row {
             anchors.centerIn: parent
-            spacing: semaforo.width * 0.04
+            spacing: semaforo.height * 0.2
             Repeater {
                 model: 4
                 delegate: Rectangle {
                     required property int index
                     readonly property bool roja: r.luces < 4 && index < r.luces
                     readonly property bool verde: r.luces === 4
-                    width: semaforo.height * 0.66; height: width; radius: width / 2
-                    color: verde ? "#20e040" : (roja ? "#ff2020" : "#3a1a1a")
-                    border.color: verde ? "#b0ffb0" : (roja ? "#ffb0b0" : "#555555")
+                    // la 1ª roja, la 2ª y la 3ª amarillas; al largar, todas verdes
+                    readonly property bool amarilla: index === 1 || index === 2
+                    width: semaforo.height * 0.5; height: width; radius: width / 2
+                    color: verde ? "#20e040" : (roja ? (amarilla ? "#ffd000" : "#ff2020") : (amarilla ? "#3a3210" : "#3a1a1a"))
+                    border.color: verde ? "#b0ffb0" : (roja ? (amarilla ? "#fff0a0" : "#ffb0b0") : "#555555")
                     border.width: 3
                     // brillo alrededor de la luz encendida
                     Rectangle {
@@ -1086,7 +1088,7 @@ Item {
                         anchors.centerIn: parent
                         width: parent.width * 1.25; height: width; radius: width / 2
                         color: "transparent"
-                        border.color: parent.verde ? "#6020e040" : "#60ff2020"
+                        border.color: parent.verde ? "#6020e040" : (parent.amarilla ? "#60ffd000" : "#60ff2020")
                         border.width: parent.width * 0.1
                     }
                 }
