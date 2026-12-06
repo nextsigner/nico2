@@ -46,6 +46,16 @@ v, G = sub(vb, F, cola, PC); escribir('caballo/cola.mesh', v, G)
 v, G = sub(vb, F, ~cola, np.zeros(3)); escribir('caballo/cuerpo_rig.mesh', v, G)
 info['cola'] = {'pivote': PC.tolist(), 'triangulos': int(cola.sum())}
 
+# cabeza con "cuello de relleno": se le suma el pedazo del cuello que queda detrás del corte
+# (dentro del cuerpo). Quieto queda tapado por el cuerpo; cuando la cabeza baja, ese pedazo
+# tapa la rendija que se abría arriba del cuello.
+PCAB = np.array([0, 52, 22])
+vc, Fc = leer('caballo/cabeza.mesh')
+rel = (C[:, 2] > 15) & (C[:, 2] < 26.5) & (C[:, 1] > 47.5)
+v2, G2 = sub(vb, F, rel, PCAB)
+escribir('caballo/cabeza_rig.mesh', np.vstack([vc, v2]), np.vstack([Fc, G2 + len(vc)]))
+info['cabeza'] = {'pivote': PCAB.tolist(), 'relleno_triangulos': int(rel.sum())}
+
 # ---- jinete agachado (en metros, mirando a +Z; la cadera en el origen, sobre la montura) ----
 def gm(ruta, partes):
     P_, F_ = pe.juntar(partes); guardar(ruta, P_, normales(P_, F_), np.zeros((len(P_), 2)), F_)

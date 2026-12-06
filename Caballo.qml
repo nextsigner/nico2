@@ -104,8 +104,9 @@ Node {
         // cuello y cabeza: acompañan el tranco (al revés que el cuerpo, como un contrapeso)
         Node {
             position: Qt.vector3d(0, 52, 22)
-            eulerRotation.x: -c.hamaca * 1.6 + c.intensidad * c.mezcla(1.5 * Math.sin(4 * Math.PI * c.ciclo), 5 * Math.sin(2 * Math.PI * (c.ciclo - 0.25)))
-            Model { source: Qt.resolvedUrl("caballo/cabeza.mesh"); materials: [pelo] }
+            // (cabeza_rig trae un pedazo de cuello de relleno que tapa la rendija al bajar la cabeza)
+            eulerRotation.x: -c.hamaca * 1.1 + c.intensidad * c.mezcla(1.2 * Math.sin(4 * Math.PI * c.ciclo), 3.5 * Math.sin(2 * Math.PI * (c.ciclo - 0.25)))
+            Model { source: Qt.resolvedUrl("caballo/cabeza_rig.mesh"); materials: [pelo] }
         }
         // cola: se levanta un poco al galopar y ondea
         Node {
